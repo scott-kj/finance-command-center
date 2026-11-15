@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.3] — 2026-11-15
+
+- Use consistent hyphenated release filenames so GitHub assets, update metadata and checksum filenames agree. Application behavior and database schema are unchanged.
+
 ## [1.4.2] — 2026-11-15
 
 ### Changed

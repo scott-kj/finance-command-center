@@ -5,8 +5,8 @@ This handbook takes you from installation to a repeatable monthly workflow. For 
 ## Install and open
 
 1. Visit [GitHub Releases](https://github.com/scott-kj/finance-command-center/releases).
-2. Choose a release with a Windows x64 installer under **Assets**, named `Finance Command Center-Setup-<version>-x64.exe`. The automatic source-code ZIP is for developers.
-3. Read the release notes and compare the downloaded installer's SHA-256 to its `SHA256SUMS.txt`. In PowerShell, run `Get-FileHash -Algorithm SHA256 -LiteralPath '.\Finance Command Center-Setup-<version>-x64.exe'`, replacing the version in the filename.
+2. Choose a release with a Windows x64 installer under **Assets**, named `Finance-Command-Center-Setup-<version>-x64.exe`. The automatic source-code ZIP is for developers.
+3. Read the release notes and compare the downloaded installer's SHA-256 to its `SHA256SUMS.txt`. In PowerShell, run `Get-FileHash -Algorithm SHA256 -LiteralPath '.\Finance-Command-Center-Setup-<version>-x64.exe'`, replacing the version in the filename.
 4. Run the installer, choose the installation folder and open the app from its shortcut. It installs for your Windows user account.
 
 Builds are unsigned unless the release says otherwise. Windows may show a publisher or reputation warning; a matching checksum checks file integrity, not publisher identity. If Windows blocks the application, review the release source and your organization's device policy before deciding how to proceed.

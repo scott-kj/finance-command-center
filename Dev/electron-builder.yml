@@ -3,7 +3,7 @@
 appId: com.financecommandcenter.app
 productName: Finance Command Center
 copyright: Copyright © 2026
-artifactName: "${productName}-${version}-${os}-${arch}.${ext}"
+artifactName: "Finance-Command-Center-${version}-${os}-${arch}.${ext}"
 directories:
   output: ../release
   buildResources: build
@@ -44,7 +44,7 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: Finance Command Center
   deleteAppDataOnUninstall: false   # never delete the user's local.db on uninstall
-  artifactName: "${productName}-Setup-${version}-${arch}.${ext}"
+  artifactName: "Finance-Command-Center-Setup-${version}-${arch}.${ext}"
 
 # ── macOS ──────────────────────────────────────────────────────────────
 mac:

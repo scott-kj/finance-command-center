@@ -6,6 +6,7 @@ Application versions are recorded in `package.json` and `package-lock.json`. Sch
 
 | Version | Date | Intended tag | Schema | Data and upgrade behavior |
 |---|---|---|---|---|
+| 1.4.3 | 2026-11-15 | `v1.4.3` | 3 | Corrected release filenames. Same application and data behavior as 1.4.2; no migration. |
 | 1.4.2 | 2026-11-15 | `v1.4.2` | 3 | Public source release. New Windows profiles use the OS app-data directory. Existing 1.4.1 custom profiles are retained when a database is present. No schema or workbook-format change. Back up and close the app before installing. |
 
 The [GitHub Releases page](https://github.com/scott-kj/finance-command-center/releases) is authoritative for published assets and their status. This file describes the version in the source tree and does not by itself confirm that a build was uploaded or verified.
