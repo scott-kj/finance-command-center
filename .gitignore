@@ -1,0 +1,33 @@
+# Runtime data and release artifacts live beside the source in Dev/.
+/finance-command-center/
+/finance-command-center.migration-*/
+/release/
+/backups/
+
+# Private runtime data and generated material, wherever tools create them.
+node_modules/
+.next/
+graphify-out/
+logs/
+backups/
+Ref File/
+*.db
+*.db-*
+*.sqlite*
+*.xlsx
+!Dev/resources/Reference_Data_Master.template.xlsx
+*.xls
+*.csv
+*.zip
+*.exe
+*.blockmap
+.env*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+*.log
+*audit*.json
+builder-debug.yml
+builder-effective-config.yaml

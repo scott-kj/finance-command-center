@@ -1,0 +1,7 @@
+ignores:
+  - "@types/react-dom"      # required by TypeScript for react-dom JSX types
+  - "eslint-config-next"    # referenced by name inside eslint.config.mjs (FlatCompat)
+  - "@eslint/eslintrc"
+  - "cross-env"             # used inside the desktop:dev npm script
+  - "wait-on"               # used inside the desktop:dev npm script
+  - "@electron/rebuild"     # used inside the desktop:rebuild npm script

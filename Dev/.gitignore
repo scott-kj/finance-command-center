@@ -1,0 +1,63 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js / build outputs (build/ holds electron-builder resources and IS tracked)
+.next/
+out/
+dist/
+release/
+desktop/dist/
+
+# Environment
+.env
+.env*.local
+!.env.example
+
+# TypeScript / tooling caches
+*.tsbuildinfo
+next-env.d.ts
+.eslintcache
+
+# Logs
+*.log
+npm-debug.log*
+logs/
+
+# Editor / OS junk
+.DS_Store
+Thumbs.db
+~$*
+*.swp
+.idea/
+.vscode/
+.agents/
+
+# Temp / duplicate workbooks and DB copies
+*_copy.xlsx
+*_temp.xlsx
+*.tmp
+*.bak
+*.bak-*
+# Personal data never belongs in the repo: the live database and the user's workbooks.
+# (resources/Reference_Data_Master.template.xlsx is the shipped template and IS tracked.)
+local.db
+local.db-journal
+local.db-wal
+local.db-shm
+local-*.db
+Ref File/
+backups/
+_to_delete/
+
+# Backups and legacy bins never belong in the repo
+_legacy_removed/
+*_backup_*/
+backup_*/
+
+# Signing material
+*.pem
+*.p12
+*.pfx
+*.cer

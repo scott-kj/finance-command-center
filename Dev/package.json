@@ -1,0 +1,88 @@
+{
+  "name": "finance-command-center",
+  "version": "1.4.2",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p desktop",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify:baseline": "tsx scripts/verify-baseline-regression.ts",
+    "audit:unused": "knip --no-progress && depcheck",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push",
+    "template:generate": "tsx scripts/generate-template.ts",
+    "docs:data-model": "tsx scripts/generate-data-model-doc.ts",
+    "import:invoice": "tsx scripts/import-invoice.ts",
+    "desktop:compile": "node scripts/build-desktop.mjs",
+    "desktop:dev": "concurrently -k -n next,electron -c cyan,magenta \"npm run dev\" \"wait-on http://127.0.0.1:3000/api/health && npm run desktop:compile && cross-env DESKTOP_DEV_URL=http://127.0.0.1:3000 electron .\"",
+    "desktop:rebuild": "electron-rebuild -f -w @libsql/client",
+    "desktop:build": "next build && tsx scripts/prepare-standalone.ts && npm run desktop:compile && npm run desktop:rebuild && electron-builder --publish never",
+    "desktop:build:linux": "npm run desktop:build -- --linux",
+    "desktop:build:win": "npm run desktop:build -- --win",
+    "desktop:build:mac": "npm run desktop:build -- --mac",
+    "desktop:pack": "electron-builder --dir --publish never",
+    "clean": "node scripts/clean.mjs",
+    "postinstall": "node node_modules/electron/install.js"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.17.4",
+    "chart.js": "^4.4.0",
+    "drizzle-orm": "^0.45.2",
+    "electron-updater": "^6.8.9",
+    "marked": "^18.0.11",
+    "next": "^15.5.29",
+    "react": "^19.0.0",
+    "react-chartjs-2": "^5.2.0",
+    "react-dom": "^19.0.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.0",
+    "@eslint/eslintrc": "^3.3.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "concurrently": "^10.0.5",
+    "cross-env": "^10.1.0",
+    "depcheck": "^1.4.7",
+    "drizzle-kit": "^0.31.10",
+    "electron": "^44.0.0",
+    "electron-builder": "^26.15.3",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.30.0",
+    "eslint-config-next": "^15.5.29",
+    "knip": "^5.50.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.9",
+    "wait-on": "^9.1.0"
+  },
+  "description": "Personal Finance Command Center — offline desktop app over your Reference_Data_Master.xlsx",
+  "main": "desktop/dist/main.js",
+  "author": {
+    "name": "Finance Command Center"
+  },
+  "homepage": "https://github.com/scott-kj/finance-command-center",
+  "desktopName": "finance-command-center.desktop",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/scott-kj/finance-command-center.git"
+  },
+  "overrides": {
+    "postcss": "^8.5.33"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "sharp": true,
+    "unrs-resolver": true,
+    "electron-winstaller": true,
+    "fsevents": true,
+    "electron": true
+  },
+  "license": "MIT"
+}

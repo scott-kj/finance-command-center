@@ -1,0 +1,91 @@
+# electron-builder configuration — Finance Command Center desktop app.
+# Build: npm run desktop:build   (runs next build → prepare standalone → tsc desktop → electron-builder)
+appId: com.financecommandcenter.app
+productName: Finance Command Center
+copyright: Copyright © 2026
+artifactName: "${productName}-${version}-${os}-${arch}.${ext}"
+directories:
+  output: ../release
+  buildResources: build
+
+# What goes inside app.asar: only the esbuild-bundled Electron main + preload (electron-updater inlined).
+files:
+  - desktop/dist/**/*
+  - package.json
+  - "!node_modules/**"
+
+# Read-only bundled assets next to the asar: template workbook, icon, user guide (docs copied in afterPack).
+extraResources:
+  - from: resources
+    to: .
+    filter: ["**/*"]
+
+# The Next standalone server (with its node_modules) is copied to resources/server by build/afterPack.js —
+# electron-builder's extraResources matcher drops node_modules folders, so it cannot be declared above.
+afterPack: build/afterPack.js
+
+asar: true
+compression: normal
+npmRebuild: false          # native deps (@libsql) ship prebuilt N-API binaries; see docs/RELEASE.md
+
+# ── Windows ────────────────────────────────────────────────────────────
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  # Signing: set CSC_LINK / CSC_KEY_PASSWORD (or WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD) in CI. Never commit certificates.
+  verifyUpdateCodeSignature: false
+nsis:
+  oneClick: false
+  perMachine: false            # per-user install, no admin prompt
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Finance Command Center
+  deleteAppDataOnUninstall: false   # never delete the user's local.db on uninstall
+  artifactName: "${productName}-Setup-${version}-${arch}.${ext}"
+
+# ── macOS ──────────────────────────────────────────────────────────────
+mac:
+  category: public.app-category.finance
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+    - target: zip
+      arch: [x64, arm64]
+  icon: build/icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # Notarization: set APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID (electron-builder notarizes automatically when present).
+  notarize: false
+dmg:
+  contents:
+    - { x: 130, y: 220 }
+    - { x: 410, y: 220, type: link, path: /Applications }
+
+# ── Linux ──────────────────────────────────────────────────────────────
+linux:
+  syncDesktopName: true
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  icon: build/icon.png
+  category: Office
+  maintainer: Finance Command Center
+  synopsis: Personal finance command center
+  description: Offline personal-finance dashboard over your own Reference_Data_Master.xlsx.
+deb:
+  depends: ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0"]
+
+# ── Auto-update feed (electron-updater) ────────────────────────────────
+# Metadata checks are opt-in through Help; downloads and installation remain manual.
+publish:
+  provider: github
+  owner: scott-kj
+  repo: finance-command-center
+  releaseType: release
