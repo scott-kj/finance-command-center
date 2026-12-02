@@ -5,7 +5,7 @@
 // Pure, deterministic, side-effect free; see docs/FORMULAS.md.
 // ─────────────────────────────────────────────────────────────
 
-import type { TaxDeduction } from '@/domain/types';
+import type { TaxDeduction } from '../types';
 import type { MonthlyCashflow } from './cashflow';
 import { safeDiv, type DataWarning, type Ratio } from './shared';
 

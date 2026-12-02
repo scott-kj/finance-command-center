@@ -5,7 +5,7 @@
 // Pure, deterministic, side-effect free; see docs/FORMULAS.md.
 // ─────────────────────────────────────────────────────────────
 
-import type { Milestone } from '@/domain/types';
+import type { Milestone } from '../types';
 import type { Ratio } from './shared';
 
 export interface FreedomProgress {

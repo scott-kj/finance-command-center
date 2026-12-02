@@ -5,7 +5,7 @@
 // Pure, deterministic, side-effect free; see docs/FORMULAS.md.
 // ─────────────────────────────────────────────────────────────
 
-import type { InsurancePolicy } from '@/domain/types';
+import type { InsurancePolicy } from '../types';
 import type { BalanceSheet } from './balance-sheet';
 import type { MonthlyCashflow } from './cashflow';
 import { safeDiv, type Ratio } from './shared';

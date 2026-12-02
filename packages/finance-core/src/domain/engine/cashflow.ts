@@ -6,7 +6,7 @@
 // Pure, deterministic, side-effect free; see docs/FORMULAS.md.
 // ─────────────────────────────────────────────────────────────
 
-import type { Transaction } from '@/domain/types';
+import type { Transaction } from '../types';
 import type { NormalizedProperty } from '../normalize';
 import { safeDiv, type DataWarning, type Ratio } from './shared';
 
@@ -122,11 +122,11 @@ export function computeMonthlyCashflow(transactions: Transaction[], properties: 
   const mortgageRows = scheduleRows.filter((t) => t.type === 'Expense' && isMortgageRow(t));
   const base = scheduleRows.filter((t) => !(t.type === 'Income' && isRentRow(t)) && !(t.type === 'Expense' && isMortgageRow(t)));
 
-  const grossRentalRevenue = properties.reduce((s, p) => s + p.monthlyRent, 0);
-  const mortgageExpense = properties.reduce((s, p) => s + p.monthlyMortgage, 0);
-
   const ledgerRent = rentRows.reduce((s, t) => s + Math.abs(t.amount), 0);
   const ledgerMortgage = mortgageRows.reduce((s, t) => s + Math.abs(t.amount), 0);
+  const propertySchedule = properties.length > 0;
+  const grossRentalRevenue = propertySchedule ? properties.reduce((s, p) => s + p.monthlyRent, 0) : ledgerRent;
+  const mortgageExpense = propertySchedule ? properties.reduce((s, p) => s + p.monthlyMortgage, 0) : ledgerMortgage;
   if (properties.length > 0 && rentRows.length > 0 && Math.abs(ledgerRent - grossRentalRevenue) > 0.5) {
     warnings.push({ code: 'LEDGER_RENT_MISMATCH', severity: 'warning', message: `Transactions sheet rent (฿${ledgerRent.toLocaleString()}) differs from Properties sheet rent (฿${grossRentalRevenue.toLocaleString()}); Properties used.` });
   }
@@ -160,7 +160,7 @@ export function computeMonthlyCashflow(transactions: Transaction[], properties: 
 
   const incomeLines: CashflowLine[] = [
     ...Array.from(incomeBy.entries()).map(([category, amount]) => ({ category, amount, share: grossInflow > 0 ? amount / grossInflow : 0 })),
-    ...(grossRentalRevenue > 0 ? [{ category: 'Rental (contract)', amount: grossRentalRevenue, share: grossInflow > 0 ? grossRentalRevenue / grossInflow : 0 }] : []),
+    ...(grossRentalRevenue > 0 ? [{ category: propertySchedule ? 'Rental (contract)' : 'Rental (ledger)', amount: grossRentalRevenue, share: grossInflow > 0 ? grossRentalRevenue / grossInflow : 0 }] : []),
   ].sort((a, b) => b.amount - a.amount);
   const expenseLines: CashflowLine[] = [
     ...Array.from(expenseBy.entries()).map(([category, amount]) => ({ category, amount, share: grossOutflow > 0 ? amount / grossOutflow : 0 })),
@@ -173,8 +173,8 @@ export function computeMonthlyCashflow(transactions: Transaction[], properties: 
   const perPropertyMortgage = properties.length > 0 ? mortgageExpense : 0;
   const ledger: Transaction[] = [
     ...base,
-    ...rentRows.map((t) => ({ ...t, scheduleRole: 'superseded' as const, supersededBy: perPropertyRent })),
-    ...mortgageRows.map((t) => ({ ...t, scheduleRole: 'superseded' as const, supersededBy: perPropertyMortgage })),
+    ...rentRows.map((t) => propertySchedule ? { ...t, scheduleRole: 'superseded' as const, supersededBy: perPropertyRent } : t),
+    ...mortgageRows.map((t) => propertySchedule ? { ...t, scheduleRole: 'superseded' as const, supersededBy: perPropertyMortgage } : t),
     ...ignored.map((t) => ({ ...t, scheduleRole: 'ignored' as const })),
   ];
   for (const p of properties) {

@@ -6,7 +6,7 @@
 // Pure, deterministic, side-effect free; see docs/FORMULAS.md.
 // ─────────────────────────────────────────────────────────────
 
-import type { Transaction } from '@/domain/types';
+import type { Transaction } from '../types';
 import type { NormalizedAsset } from '../normalize';
 import { portfolioTotals, type Holding, type PortfolioTotals } from '../holdings';
 import type { DataWarning } from './shared';

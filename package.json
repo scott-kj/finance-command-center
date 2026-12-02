@@ -1,0 +1,24 @@
+{
+  "name": "finance-command-center-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["Web", "packages/*"],
+  "scripts": {
+    "dev:web": "npm run dev --workspace @finance/web",
+    "build:web": "npm run build --workspace @finance/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:backend": "vitest run supabase/tests",
+    "test:tools": "vitest run scripts/finance-backup.test.ts",
+    "typecheck:backend": "tsc --noEmit -p supabase/tsconfig.json",
+    "package:functions": "node scripts/bundle-functions.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "supabase": "3.4.0",
+    "typescript": "5.7.3",
+    "vitest": "5.1.2"
+  },
+  "overrides": { "postcss": "8.5.33" },
+  "allowScripts": { "esbuild": true }
+}
