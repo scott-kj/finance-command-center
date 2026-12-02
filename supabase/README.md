@@ -96,11 +96,27 @@ Do not put real invitation emails into migrations, seeds, public issues or logs.
 Share the service URL directly; this app does not send invitation emails.
 
 Supabase Free can pause for inactivity and lacks the paid managed-backup
-guarantee. Before beta onboarding, run and verify a database backup/restore using
-`scripts/finance-backup.mjs` and the owner's private backup procedure. Back up financial records, identity mapping,
-invitations and migrations; retain encrypted copies outside the public repository.
-Repeat at least weekly during beta. User JSON/workbook exports are an additional
-recovery path, not an operator backup of all accounts.
+guarantee. Use `scripts/finance-backup.mjs` and the owner's private backup procedure
+to back up financial records, identity mapping and invitations; retain migrations
+and encrypted backups outside the public repository. Repeat at least weekly
+during beta. User JSON/workbook exports are an additional recovery path, not an
+operator backup of all accounts.
+
+A synthetic local recovery drill passed all **nine checks on PostgreSQL 17.12**
+on 2026-12-02. It used TLS, the actual finance migration and a minimal compatible
+Auth schema across four disposable databases. Real `pg_dump`/`pg_restore` preserved
+rows, IDs, Thai JSON, amounts, revisions and timestamps. The checks also verified
+encrypted archive creation, refusal to overwrite an existing backup, rejection
+of wrong passphrases and tampered archives without target changes, exclusion of
+sessions and rate-limit state, refusal of nonempty restore targets, and complete
+transaction rollback on restore failure.
+
+**Hosted Supabase recovery remains pending.** The local drill verifies the backup
+tool and application data recovery; it does not validate the hosted Auth schema
+or Google sign-in after restoration. Before beta onboarding, repeat the drill in
+an empty hosted recovery project, verify restored counts and totals, configure
+OAuth and require a fresh sign-in. Keep the recovery evidence private and retain
+backup passphrases separately from archives.
 
 ## Verification
 
