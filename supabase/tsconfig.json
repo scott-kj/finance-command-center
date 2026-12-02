@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "baseUrl": "..",
+    "paths": { "npm:@supabase/supabase-js@2.120.0": ["node_modules/@supabase/supabase-js"] }
+  },
+  "include": ["functions/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["functions/_bundled"]
+}

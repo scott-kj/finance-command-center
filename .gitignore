@@ -31,3 +31,17 @@ Ref File/
 *audit*.json
 builder-debug.yml
 builder-effective-config.yaml
+# Web beta development and deployment outputs
+node_modules/
+Web/.next/
+Web/out/
+Web/.env.local
+Web/next-env.d.ts
+*.tsbuildinfo
+supabase/.temp/
+supabase/.branches/
+supabase/functions/_bundled/
+.wrangler/
+.env
+.env.*.local
+work/

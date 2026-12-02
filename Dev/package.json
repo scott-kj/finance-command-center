@@ -39,7 +39,8 @@
     "react-chartjs-2": "^5.2.0",
     "react-dom": "^19.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@finance/core": "file:../packages/finance-core"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.0",
