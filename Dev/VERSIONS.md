@@ -6,6 +6,7 @@ Application versions are recorded in `package.json` and `package-lock.json`. Sch
 
 | Version | Date | Intended tag | Schema | Data and upgrade behavior |
 |---|---|---|---|---|
+| 1.5.0 | 2026-12-05 | `v1.5.0` | 4 | New Accounting ledger, wallet management, Money Lover import and dashboard. Additive tables; existing workbook schedules stay intact. |
 | 1.4.3 | 2026-11-15 | `v1.4.3` | 3 | Corrected release filenames. Same application and data behavior as 1.4.2; no migration. |
 | 1.4.2 | 2026-11-15 | `v1.4.2` | 3 | Public source release. New Windows profiles use the OS app-data directory. Existing 1.4.1 custom profiles are retained when a database is present. No schema or workbook-format change. Back up and close the app before installing. |
 

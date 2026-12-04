@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.5.0] — 2026-12-05
+
+- Add Accounting for daily income, expenses, wallet transfers and balance adjustments, with a monthly dashboard, spending categories and searchable history.
+- Import Money Lover XLSX and CSV/TSV exports, including UTF-16 and Thai text, with validation, a preview and repeat-import protection that preserves repeated source transactions. Detailed workbooks preserve report exclusions, people, events and members; matching CSV history can be enriched without duplicate transactions.
+- Flag ambiguous payments, debt and investment movements for review. Review entries affect wallet balances but stay out of income and expense reports until classified.
+- Store the ledger independently of the workbook planning schedule. Workbook imports and cash-flow forecasts do not replace or double-count accounting history. Export the ledger to CSV or use the full database backup.
+- Add schema version 4 with accounting tables; existing profiles migrate on startup. Currency reports are separate; linked transfers require the same currency.
+
+This source version targets Windows x64. Local builds are unsigned; publication status is shown on GitHub Releases.
+
 ## [1.4.3] — 2026-11-15
 
 - Use consistent hyphenated release filenames so GitHub assets, update metadata and checksum filenames agree. Application behavior and database schema are unchanged.
