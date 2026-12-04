@@ -39,6 +39,18 @@ After the import the Overview opens. You can switch workbook at any time in *Use
 
 Rent and mortgage rows in `Transactions` are advisory — the schedule always comes from `Properties`. A blank template can be downloaded from *User Setup → Upload workbook*.
 
+## Accounting
+
+The **Accounting** page records actual daily transactions in a separate local ledger. It provides income, expense and net totals, monthly trends, spending by category, a searchable transaction table and wallets. The latest recorded month opens by default. Change month, wallet, currency or the table filters to inspect history.
+
+Create wallets and set opening balances before the first recorded transaction. Add or edit income, expenses, transfers and adjustments. Linked transfers affect both wallets and require a shared currency; they do not count as income or spending. Wallet balances cover all recorded dates. Reports show one currency at a time without automatic conversion.
+
+Choose **Import history**, select a Money Lover CSV/TSV export and review its preview before confirming. The importer supports UTF-8/UTF-16, Thai text and day/month/year dates, preserves repeated source transactions and skips unchanged records already imported. Invalid files must be corrected before importing. Uncertain payments, debt and investment movements enter **Review**, affecting wallet balances while excluded from income/expense totals. Filter to Review and edit each classification after checking the source.
+
+CSV export contains the selected transaction report; linked transfers export both wallet legs. Full backup/export includes the database and wallet settings. Accounting does not change the Cash Flow planning schedule, net-worth figures or tax estimates, and is not written into the master workbook. See the [daily accounting workflow](HANDBOOK.md#daily-accounting-and-historical-imports).
+
+For detailed XLSX exports, the importer reads `Transactions` and preserves people, event, members and the source's **Exclude from report** flag. Summary sheets are not imported as transactions. Matching CSV entries receive the extra metadata without duplicate rows. Use the exclusion checkbox when editing a transaction to control reporting independently of its wallet movement.
+
 ## User Setup
 
 Open **Setup & roadmap** in the sidebar to reach User Setup.

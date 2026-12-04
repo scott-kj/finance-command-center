@@ -1,5 +1,23 @@
 import { sqliteTable, text, real, integer, unique, index } from 'drizzle-orm/sqlite-core';
 
+// Historical cash ledger, intentionally independent of the workbook planning schedule.
+export const accountingWallets = sqliteTable('accounting_wallets', {
+  id: text('id').primaryKey(), name: text('name').notNull(), currency: text('currency').notNull(),
+  importName: text('import_name'),
+  openingBalanceMinor: integer('opening_balance_minor').notNull().default(0), createdAt: text('created_at').notNull(),
+}, (table) => [unique('accounting_wallet_name_currency').on(table.name, table.currency), unique('accounting_wallet_import_currency').on(table.importName, table.currency)]);
+
+export const accountingTransactions = sqliteTable('accounting_transactions', {
+  id: text('id').primaryKey(), date: text('date').notNull(), type: text('type').notNull(),
+  amountMinor: integer('amount_minor').notNull(), walletId: text('wallet_id').notNull().references(() => accountingWallets.id),
+  transferWalletId: text('transfer_wallet_id').references(() => accountingWallets.id),
+  category: text('category').notNull(), note: text('note').notNull().default(''), source: text('source').notNull(),
+  withPerson: text('with_person').notNull().default(''), event: text('event').notNull().default(''),
+  members: text('members').notNull().default(''), excludeFromReport: integer('exclude_from_report', { mode: 'boolean' }).notNull().default(false),
+  metadataEdited: integer('metadata_edited', { mode: 'boolean' }).notNull().default(false),
+  importKey: text('import_key').unique(), createdAt: text('created_at').notNull(), updatedAt: text('updated_at').notNull(),
+}, (table) => [index('accounting_transactions_date').on(table.date), index('accounting_transactions_wallet').on(table.walletId)]);
+
 // ─────────────────────────────────────────────────────────────
 // schema.ts — Normalized Relational SQLite Schema (v3.0 Reference Master)
 //

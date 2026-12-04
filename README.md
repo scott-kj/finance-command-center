@@ -15,6 +15,7 @@ Windows x64 is the public release target. macOS and Linux build configurations a
 
 ## What it includes
 
+- Daily income and expense accounting, wallets, transfers, transaction history and Money Lover XLSX/CSV/TSV import.
 - Net worth, balance sheet and monthly cash flow.
 - Rental-property metrics and collection history.
 - Investment holdings, allocation and reconciliation with balance-sheet rows.

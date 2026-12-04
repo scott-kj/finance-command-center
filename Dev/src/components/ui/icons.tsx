@@ -20,6 +20,9 @@ export const IconOverview = (p: IconProps) => (
 export const IconCashflow = (p: IconProps) => (
   <Svg {...p}><path d="M3 17l5-5 4 4 9-9" /><path d="M15 7h6v6" /></Svg>
 );
+export const IconWallet = (p: IconProps) => (
+  <Svg {...p}><path d="M20 8V5a2 2 0 00-2-2H6a3 3 0 000 6h14v11H6a3 3 0 01-3-3V6" /><path d="M20 12h-5v5h5" /><path d="M17 14.5h.01" /></Svg>
+);
 export const IconBalance = (p: IconProps) => (
   <Svg {...p}><path d="M12 3v18" /><path d="M5 7h14" /><path d="M5 7l-3 7a3 3 0 006 0L5 7z" /><path d="M19 7l-3 7a3 3 0 006 0l-3-7z" /></Svg>
 );

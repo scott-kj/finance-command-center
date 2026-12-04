@@ -163,6 +163,25 @@ export const STEPS: Step[] = [
   },
 ];
 
+STEPS.push({
+  version: 4,
+  name: 'personal accounting: wallets and historical cash ledger',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS accounting_wallets (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, currency TEXT NOT NULL, import_name TEXT, opening_balance_minor INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL, CONSTRAINT accounting_wallet_name_currency UNIQUE(name, currency), CONSTRAINT accounting_wallet_import_currency UNIQUE(import_name, currency));`,
+    `CREATE TABLE IF NOT EXISTS accounting_transactions (
+      id TEXT PRIMARY KEY, date TEXT NOT NULL, type TEXT NOT NULL, amount_minor INTEGER NOT NULL,
+      wallet_id TEXT NOT NULL REFERENCES accounting_wallets(id), transfer_wallet_id TEXT REFERENCES accounting_wallets(id),
+      category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL, import_key TEXT UNIQUE,
+      with_person TEXT NOT NULL DEFAULT '', event TEXT NOT NULL DEFAULT '', members TEXT NOT NULL DEFAULT '', exclude_from_report INTEGER NOT NULL DEFAULT 0,
+      metadata_edited INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL);`,
+    `CREATE INDEX IF NOT EXISTS accounting_transactions_date ON accounting_transactions(date);`,
+    `CREATE INDEX IF NOT EXISTS accounting_transactions_wallet ON accounting_transactions(wallet_id);`,
+  ],
+});
+
 export const CURRENT_SCHEMA_VERSION = STEPS[STEPS.length - 1].version;
 
 async function readVersion(client: Client): Promise<number> {
@@ -201,6 +220,12 @@ export async function runMigrations(client: Client): Promise<MigrationReport> {
 
   const hasTables = Number((await client.execute(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)).rows[0]?.n ?? 0) > 0;
   if (pending.length > 0 && hasTables && fs.existsSync(dbPath())) {
+    // A copy of only local.db must include committed WAL pages before migration.
+    const checkpoint = await client.execute('PRAGMA wal_checkpoint(FULL);');
+    const state = checkpoint.rows[0];
+    if (state && (Number(state.busy ?? 0) !== 0 || Number(state.log ?? 0) > Number(state.checkpointed ?? 0))) {
+      throw new Error('Close other database connections before upgrading: a complete backup could not be created.');
+    }
     report.backupPath = backupFile(dbPath());
     logger.info('backed up database before migration', { from, to: CURRENT_SCHEMA_VERSION, backup: report.backupPath });
   }

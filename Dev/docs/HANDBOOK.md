@@ -38,7 +38,7 @@ Investment-summary sync is a separate operation. It can replace holdings, update
 ## A monthly routine
 
 1. **Back up.** Use **File → Export all data…** and save the ZIP outside the app's data folder.
-2. **Update inputs.** In **Setup & roadmap**, update assets, debt, rent collections, ledger entries and changed policies or assumptions. Enter one current monthly schedule for recurring income and spending; the app is not a bank transaction ledger.
+2. **Update inputs.** In **Setup & roadmap**, update assets, debt, rent collections and changed policies or assumptions. Keep one current monthly schedule for planning. Record actual daily transactions in **Accounting**.
 3. **Review investments.** If using a supported broker-summary workbook, place it beside the master workbook and sync. Check **Data quality → Investment links** for missing or mismatched asset rows before accepting totals.
 4. **Resolve data warnings.** Check duplicate property entries, property-to-balance-sheet links, rent versus utility amounts, and investment discrepancies.
 5. **Review the dashboard.** Compare cash flow and debt service with your records. Use simulations to explore assumptions; they do not save changes to your underlying records.
@@ -50,6 +50,7 @@ Investment-summary sync is a separate operation. It can replace holdings, update
 |---|---|
 | Overview | Net worth, liquidity, monthly surplus, property performance and projections. |
 | Cash Flow | The reference-month income/outflow schedule and its property contribution. |
+| Accounting | Actual income and expenses, wallet balances, transfers, history and imports. |
 | Balance Sheet | Assets, liabilities, concentration and liquidity tiers. |
 | Real Estate | Rent collections, mortgage coverage, debt and valuation assumptions by property. |
 | Investments | Holdings, allocations, linked balances and retirement scenarios. |
@@ -58,6 +59,24 @@ Investment-summary sync is a separate operation. It can replace holdings, update
 | Setup & roadmap | Imports, record editing, assumptions, data checks, workbook location and PIN settings. |
 
 The app computes values from your inputs. It does not connect to live bank balances, broker prices or current tax-law feeds.
+
+## Daily accounting and historical imports
+
+Open **Accounting** to record income, expenses, transfers or balance adjustments. Create a wallet for each cash account, bank account or credit card. Wallet balances are opening balances plus recorded movements; they are not live bank balances. A negative credit-card wallet can represent money owed. Opening balances apply before the first recorded transaction.
+
+Choose a month, wallet and currency to inspect the dashboard and transactions. The first view uses the latest month in the ledger. Search or category/type filters narrow the displayed results. Income minus expenses is the reported net; transfers, adjustments and entries awaiting review are excluded. Wallet balances include the entire recorded history and opening balances, regardless of the month filter.
+
+Use **Import history** to select a Money Lover export. Comma-separated UTF-8 and tab-separated UTF-16 files are supported, with columns `Id`, `Date`, `Category`, `Amount`, `Currency`, `Note`, `Wallet`. Money Lover dates use day/month/year. Review the date range, wallets, totals, duplicate count and errors before confirming. Invalid files are not partially imported. Reimporting the same unchanged source skips records already imported; repeated transactions within a source file are preserved. A changed source row may be a new entry, so inspect the preview when importing corrected exports.
+
+Detailed XLSX exports are also supported. Only the `Transactions` sheet is imported; the `Income` and `Expense` sheets are summary reports and are not extra transactions. The importer preserves `With`, `Event`, `Members` and `Exclude from report`. Excluded entries still affect wallet balances but do not contribute to income/expense reports. Importing the richer workbook after a matching CSV enriches its metadata instead of duplicating the ledger. Prefer the detailed workbook when both are available.
+
+Manual edits to report exclusions or people/event metadata are protected when a source is imported again; the preview identifies protected matches. Renaming a wallet keeps its source import association. CSVs exported by this app identify their original transactions, so importing the same export into the same ledger does not add manual transactions or transfers twice. A CSV report does not contain wallet opening balances; use the full database backup for recovery.
+
+Ambiguous card settlements, debt and investment entries are marked **Review**. Filter to these entries and edit their classification after checking the source. A statement cannot reliably identify every transfer or repayment from category names alone. Review categories and notes before relying on income/expense totals. Do not create a linked transfer for an imported pair unless its existing legs have been reconciled; doing both would count the wallet movement twice.
+
+Use a linked transfer to move money between two wallets in the same currency. Cross-currency conversion is not automatic. Reports never add different currencies together. The ledger uses two decimal places per currency.
+
+Accounting saves in `local.db` and survives workbook replacement. **Save to Master Data** and workbook exports do not include this ledger. Use Accounting's CSV export for transaction reports and **Export all data** for a complete backup with wallet settings and history.
 
 ## Find and protect your data
 

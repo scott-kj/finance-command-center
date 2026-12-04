@@ -26,6 +26,8 @@ interface TableMeta {
 
 /** Hand-maintained facts drizzle cannot know. Add a line when adding a table. */
 const META: Record<string, TableMeta> = {
+  accounting_wallets: { kind: 'input', sheet: null, module: 'Accounting', note: 'Durable local wallets with currency and opening balance in hundredths. Immutable import_name keeps source history linked after display renames. Workbook imports do not replace these rows.' },
+  accounting_transactions: { kind: 'input', sheet: null, module: 'Accounting', note: 'Historical signed cash movements in integer hundredths, separate from the planning schedule. Review, transfer, adjustment and explicitly excluded entries affect balances but not income/expense. With, event and member metadata is retained; metadata_edited protects manual corrections from reimports. Import fingerprints preserve repeated rows and enrich matching reimports.' },
   properties: { kind: 'input', sheet: 'Properties', module: 'Real Estate Portfolio', note: 'One row per income property. `net_cash_flow` and `equity_percent` are recomputed on every write.' },
   rental_fees: { kind: 'input', sheet: 'Invoice_Fees', module: 'Real Estate Portfolio', note: 'Rent collected per room per month. `property_id` is resolved by room → unit → id suffix at import.' },
   assets: { kind: 'input', sheet: 'Assets_Liabilities', module: 'Asset & Liability / Investments', note: 'Balance-sheet rows. Liabilities are stored as positive magnitudes whatever sign the sheet uses.' },
@@ -36,7 +38,7 @@ const META: Record<string, TableMeta> = {
   investment_holdings: { kind: 'input', sheet: 'Investment_Portfolio', module: 'Investments', note: 'Replaced wholesale by the broker summary sync or the sheet import. Market values are derived at read time.' },
   user_settings: { kind: 'input', sheet: 'User_Assumptions', module: 'User Setup', note: 'Single row `current_user`. Also holds desktop settings: PIN hash, chosen workbook path, locale.' },
   kpi_snapshots: { kind: 'derived', sheet: null, module: 'Command Center', note: 'Row `current`, rewritten by the `kpi.compute` job. Every value is copied from the engine snapshot.' },
-  portfolio_snapshots: { kind: 'derived', sheet: null, module: 'Command Center / Investments', note: 'One dated row per day the `quant.compute` job ran — the only history the app keeps.' },
+  portfolio_snapshots: { kind: 'derived', sheet: null, module: 'Command Center / Investments', note: 'One dated portfolio row per day the `quant.compute` job ran. Accounting history is stored separately.' },
   asset_valuation_models: { kind: 'derived', sheet: null, module: 'Real Estate Portfolio', note: 'Valuation assumptions the engine actually applied per unit (cap rate, vacancy, reserve).' },
   cashflow_forecasts: { kind: 'derived', sheet: null, module: 'Command Center / User Setup', note: 'Monte Carlo output (10,000 paths × 36 months) — P10/P50/P90 surplus, VaR/CVaR 99, cash-buffer recommendation.' },
   sync_log: { kind: 'system', sheet: null, module: 'User Setup', note: 'Audit trail of imports, master writes and broker-summary syncs (on success rows `error` stores the summary file mtime).' },
@@ -78,7 +80,8 @@ let md = `# Data model — \`local.db\`
 > Schema version **${CURRENT_SCHEMA_VERSION}** (runtime migrator: \`src/db/migrate.ts\`; drizzle history: \`src/db/migrations/\`).
 
 The database lives at \`APP_DATA_DIR/local.db\` (see [ARCHITECTURE.md](ARCHITECTURE.md#app_data_dir-layout)).
-**Input** tables mirror a sheet of \`Reference_Data_Master.xlsx\` and are replaced on every upload / import;
+Workbook **input** tables mirror sheets of \`Reference_Data_Master.xlsx\` and are replaced on workbook upload / import.
+Accounting wallets and transactions are independent durable inputs; workbook imports leave them intact.
 **derived** tables are rewritten by the in-process jobs; **system** tables are internal.
 
 ## Tables
@@ -98,7 +101,7 @@ for (const t of RAW_SQL_TABLES) {
   md += `| [\`${t.name}\`](#${t.name.replace(/_/g, '')}) | ${meta.kind} | — | ${meta.module} | ${meta.note} |\n`;
 }
 
-md += `\n## Relationships\n\n\`\`\`mermaid\nerDiagram\n  properties ||--o{ rental_fees : "property_id"\n  properties ||--o{ asset_valuation_models : "asset_id"\n  user_settings ||--|| kpi_snapshots : "settings feed the engine"\n  investment_holdings }o--|| user_settings : "as_of / FX"\n\`\`\`\n\nEvery input table is loaded together by \`src/server/portfolio.ts → loadSnapshot()\` and fed to the pure engine (\`src/domain/snapshot.ts\`), so cross-table joins (fee ↔ property, asset ↔ property) are resolved in \`src/domain/normalize.ts\`, not in SQL.\n`;
+md += `\n## Relationships\n\n\`\`\`mermaid\nerDiagram\n  properties ||--o{ rental_fees : "property_id"\n  properties ||--o{ asset_valuation_models : "asset_id"\n  user_settings ||--|| kpi_snapshots : "settings feed the engine"\n  investment_holdings }o--|| user_settings : "as_of / FX"\n  accounting_wallets ||--o{ accounting_transactions : "wallet_id / transfer_wallet_id"\n\`\`\`\n\nWorkbook input tables are loaded by \`src/server/portfolio.ts → loadSnapshot()\` and fed to the pure engine (\`src/domain/snapshot.ts\`); their joins are resolved in \`src/domain/normalize.ts\`. Accounting uses the independent \`src/server/accounting.ts\` loader and \`src/domain/accounting.ts\` calculations. It never replaces the monthly planning schedule.\n`;
 
 for (const [varName, table] of tables) {
   const cfg = getTableConfig(table);

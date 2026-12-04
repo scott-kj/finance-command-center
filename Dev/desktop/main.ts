@@ -20,12 +20,14 @@ import { buildMenu } from './menu';
 import { loadWindowState, trackWindowState } from './window-state';
 import { selectDataDirectory } from './data-directory';
 import { navigationTarget } from './navigation';
+import { smokeAccountingApi, captureAccountingSmoke } from './smoke-accounting';
 
 /**
  * `--smoke-test=<png>`: automated release check. Starts the packaged app against
- * APP_DATA_DIR (set FCC_SMOKE_DATA_DIR to use a scratch folder), completes first
+ * a required FCC_SMOKE_DATA_DIR scratch folder, completes first
  * run from the template, waits for the KPI compute, screenshots the Command
- * Center to <png> and exits 0 — or exits 1 with the failure on stderr.
+ * Center to <png>, checks accounting and captures <png>-accounting.png, then
+ * exits 0 — or exits 1 with the failure on stderr.
  */
 const smokeTestPng = process.argv.find((a) => a.startsWith('--smoke-test='))?.slice('--smoke-test='.length) ?? null;
 const isDev = !app.isPackaged && !!process.env.DESKTOP_DEV_URL;
@@ -150,7 +152,9 @@ function createWindow(): BrowserWindow {
 
   win.once('ready-to-show', () => win.show());
   win.on('closed', () => { mainWindow = null; });
-  void win.loadURL(serverUrl);
+  // Smoke owns its first navigation after preparing the synthetic profile.
+  // Starting another navigation here can abort the restart screenshot load.
+  if (!smokeTestPng) void win.loadURL(serverUrl);
   return win;
 }
 
@@ -166,6 +170,11 @@ ipcMain.handle('desktop:appVersion', async () => app.getVersion());
 // ── lifecycle ──────────────────────────────────────────────────
 app.whenReady().then(async () => {
   if (!hasInstanceLock) return;
+  if (smokeTestPng && !smokeDataDir) {
+    console.error('[smoke-test] FCC_SMOKE_DATA_DIR must point to a scratch directory');
+    app.exit(1);
+    return;
+  }
   if (dataDirectoryError) {
     if (smokeTestPng) {
       console.error('[smoke-test] data directory failed', dataDirectoryError);
@@ -224,6 +233,7 @@ async function runSmokeTest(png: string): Promise<void> {
   // A failed navigation or stalled request must fail the build, never wait indefinitely.
   const deadline = setTimeout(() => { void fail('timed out after 60 seconds'); }, 60_000);
   try {
+    if (!smokeDataDir) throw new Error('FCC_SMOKE_DATA_DIR must point to a scratch directory for smoke tests');
     type Health = { data: { status: string; firstRun: boolean; issues: unknown[] } };
     let health: Health;
     do {
@@ -243,6 +253,7 @@ async function runSmokeTest(png: string): Promise<void> {
     const kpi = await (await fetch(`${serverUrl}/api/kpis`)).json() as { success: boolean; data?: { totalNetWorth: number } };
     if (!kpi.success || !Number.isFinite(kpi.data?.totalNetWorth)) return fail('kpis endpoint returned invalid data');
     console.log(`[smoke-test] KPI net worth = ${kpi.data?.totalNetWorth}`);
+    await smokeAccountingApi(serverUrl);
     const win = mainWindow;
     if (!win) return fail('no window');
     // Reload so the page shows the data imported above, then let charts animate in.
@@ -254,6 +265,8 @@ async function runSmokeTest(png: string): Promise<void> {
     fs.mkdirSync(path.dirname(png), { recursive: true });
     fs.writeFileSync(png, image.toPNG());
     console.log(`[smoke-test] screenshot ${png} (${image.getSize().width}x${image.getSize().height})`);
+    await captureAccountingSmoke(win, serverUrl, png);
+    if (failed) return;
     console.log('[smoke-test] PASS');
     app.quit();
   } catch (e) {
