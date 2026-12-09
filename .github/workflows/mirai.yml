@@ -1,0 +1,26 @@
+name: Mirai offline HTML
+on:
+  pull_request:
+    paths: ['Mirai/**', '.github/workflows/mirai.yml']
+  push:
+    branches: [main, feat/mirai-cibx-accounting]
+    paths: ['Mirai/**', '.github/workflows/mirai.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Mirai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Mirai/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run check
+      - run: npm run build
