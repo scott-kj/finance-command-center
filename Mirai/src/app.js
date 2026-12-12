@@ -1,6 +1,5 @@
 import {
   emptyLedger,
-  demoLedger,
   parseMoney,
   money,
   addTransaction,
@@ -10,6 +9,8 @@ import {
   saveCategory,
   summarize,
 } from "./domain.js";
+import { showcaseLedger } from "./showcase.js";
+import { analyze } from "./analytics.js";
 import { readWorkbook, writeWorkbook, exportReport } from "./workbook.js";
 import { renderApp, renderDialog } from "./ui.js";
 import { renderPrintReport } from "./print-report.js";
@@ -24,7 +25,7 @@ const today = () =>
   }).format(new Date());
 const initialDate = today();
 const state = {
-  ledger: emptyLedger(),
+  ledger: showcaseLedger(),
   summary: null,
   view: "dashboard",
   filter: {
@@ -33,9 +34,9 @@ const state = {
     walletIds: [],
   },
   search: "",
-  mode: "welcome",
+  mode: "demo",
   fileName: "",
-  actor: "",
+  actor: "ผู้ทดลอง",
   dirty: false,
   busy: false,
   message: "",
@@ -45,6 +46,7 @@ let lastFocus = null;
 const app = document.getElementById("app");
 const editor = document.getElementById("editor");
 function render() {
+  document.getElementById("print-report").replaceChildren();
   try {
     state.summary = summarize(state.ledger, state.filter);
     state.summaryError = "";
@@ -104,9 +106,32 @@ function closeDialog() {
 function openDialog(kind, record) {
   lastFocus = document.activeElement;
   editor.innerHTML = renderDialog(kind, state.ledger, record);
+  if (state.mode === "demo") {
+    editor.querySelector(".section-kicker").textContent =
+      "CIBX Accounting · ข้อมูลตัวอย่าง";
+    editor.querySelector(".dialog-save-note").textContent =
+      "การทดลองนี้ไม่เขียนลงไฟล์ Excel ของทีม";
+  }
+  if (
+    kind === "transaction" &&
+    !record &&
+    state.filter.walletIds.length === 1
+  ) {
+    const field = editor.querySelector('[name="walletId"]');
+    if (
+      field &&
+      [...field.options].some(
+        (o) => o.value === state.filter.walletIds[0] && !o.disabled,
+      )
+    )
+      field.value = state.filter.walletIds[0];
+  }
+  editor.setAttribute("aria-labelledby", "dialog-title");
   editor.showModal();
   updateTypeFields();
-  editor.querySelector("input:not([type=hidden]),select,button")?.focus();
+  editor
+    .querySelector("form :is(input:not([type=hidden]),select):enabled")
+    ?.focus();
 }
 function updateTypeFields() {
   const type = editor.querySelector("[name=type]")?.value;
@@ -150,7 +175,10 @@ async function busy(work) {
     await work();
   } catch (error) {
     if (error.name !== "AbortError")
-      state.message = error.message || "ดำเนินการไม่สำเร็จ";
+      state.message = {
+        type: "error",
+        text: error.message || "ดำเนินการไม่สำเร็จ",
+      };
   } finally {
     state.busy = false;
     render();
@@ -165,34 +193,69 @@ async function openFile() {
     const ledger = await next.load();
     session = next;
     state.ledger = ledger;
+    if (state.mode === "demo") state.actor = "";
     state.mode = "file";
+    state.newBook = false;
+    state.view = "dashboard";
     state.fileName = handle.name;
     state.dirty = false;
-    state.message =
-      "เปิดไฟล์ในเครื่องแล้ว ก่อนแก้ไขให้ตรวจว่า OneDrive ซิงก์ครบและทีมส่งต่องานแล้ว";
+    state.message = "";
     adjustPeriod();
   });
 }
-function adjustPeriod() {
-  const dates = state.ledger.transactions.map((x) => x.date).sort();
-  const starts = state.ledger.wallets.map((x) => x.openingDate).sort();
-  if (dates.length) {
-    const last = dates.at(-1);
-    state.filter = {
-      start: last.slice(0, 7) + "-01",
-      end: last,
-      walletIds: [],
-    };
-  } else if (starts.length) {
-    const first = starts.at(-1);
-    state.filter = {
-      start: first,
-      end: first > today() ? first : today(),
-      walletIds: [],
-    };
-  }
-  state.search = "";
+function clearDrill(restore = false) {
+  if (restore && state.returnFilter) state.filter = state.returnFilter;
+  state.returnFilter = null;
+  state.search = state.drillType = state.drillCategory = "";
 }
+function adjustPeriod(months = 0, wallets = []) {
+  const selected = (id) => !wallets.length || wallets.includes(id);
+  const starts = state.ledger.wallets
+    .filter((w) => selected(w.id))
+    .map((w) => w.openingDate)
+    .sort();
+  const last = state.ledger.transactions.reduce(
+    (end, t) =>
+      (selected(t.walletId) || selected(t.toWalletId)) && t.date > end
+        ? t.date
+        : end,
+    "",
+  );
+  const coverage = starts.at(-1) || today().slice(0, 7) + "-01";
+  const end = (last || today()) > coverage ? last || today() : coverage;
+  const first = new Date(end + "T00:00:00Z");
+  first.setUTCDate(1);
+  first.setUTCMonth(first.getUTCMonth() - months + 1);
+  const start =
+    months && first.toISOString().slice(0, 10) > coverage
+      ? first.toISOString().slice(0, 10)
+      : coverage;
+  state.filter = { start, end, walletIds: wallets };
+  clearDrill();
+}
+function goTo(view) {
+  state.view = view;
+  state.message = "";
+  render();
+  document.getElementById("main")?.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+function closePopups(except = null) {
+  document.querySelectorAll("details.popup[open]").forEach((el) => {
+    if (el !== except) el.open = false;
+  });
+}
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || editor.open) return;
+  const open = document.querySelector("details.popup[open]");
+  if (open) {
+    closePopups();
+    open.querySelector("summary")?.focus();
+  }
+});
+document.addEventListener("focusin", (event) =>
+  closePopups(event.target.closest("details.popup")),
+);
 async function save() {
   if (state.mode !== "file")
     throw new Error("โหมดตัวอย่างไม่บันทึกลงสมุดบัญชีจริง");
@@ -210,6 +273,7 @@ async function save() {
     session = new FileSession(handle, readWorkbook, writeWorkbook);
     session.hash = await fingerprint(await existing.arrayBuffer());
     state.fileName = handle.name;
+    state.newBook = false;
   }
   await busy(async () => {
     await session.save(state.ledger);
@@ -220,20 +284,32 @@ async function save() {
 }
 function printReport() {
   if (state.summaryError) throw new Error(state.summaryError);
-  document.getElementById("print-report").innerHTML = renderPrintReport(
-    state.ledger,
-    state.filter,
-    { isDemo: state.mode === "demo", isDraft: state.dirty },
-  );
   window.print();
 }
+// This also covers keyboard printing. Never reuse markup from an earlier workbook.
+window.addEventListener("beforeprint", () => {
+  const report = document.getElementById("print-report");
+  report.replaceChildren();
+  if (state.summaryError || state.busy) {
+    report.textContent =
+      state.summaryError || "กรุณารอให้ดำเนินการเสร็จก่อนพิมพ์";
+    return;
+  }
+  report.innerHTML = renderPrintReport(state.ledger, state.filter, {
+    isDemo: state.mode === "demo",
+    isDraft: state.dirty,
+  });
+});
+window.addEventListener("afterprint", () => {
+  document.getElementById("print-report").replaceChildren();
+});
 document.addEventListener("click", async (event) => {
+  closePopups(event.target.closest("details.popup"));
   const nav = event.target.closest("[data-view]");
   if (nav) {
-    state.view = nav.dataset.view;
-    state.message = "";
-    render();
-    window.scrollTo({ top: 0, behavior: "instant" });
+    if (state.busy) return;
+    clearDrill(true);
+    goTo(nav.dataset.view);
     return;
   }
   const button = event.target.closest("[data-action]");
@@ -241,26 +317,55 @@ document.addEventListener("click", async (event) => {
   const action = button.dataset.action,
     id = button.dataset.id;
   try {
+    if (action === "chart-mode" || action === "category-mode") {
+      state[action === "chart-mode" ? "chartMode" : "categoryMode"] = id;
+      render();
+      document
+        .querySelector(`[data-action="${action}"][aria-pressed="true"]`)
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "period") {
+      adjustPeriod(id === "all" ? 0 : Number(id), state.filter.walletIds);
+      goTo(state.view);
+      return;
+    }
+    if (action === "back-dashboard" || action === "clear-drill") {
+      clearDrill(action === "back-dashboard");
+      goTo(action === "back-dashboard" ? "dashboard" : "transactions");
+      return;
+    }
+    if (action.startsWith("drill-")) {
+      clearDrill();
+      state.returnFilter = state.filter;
+      if (action === "drill-type") state.drillType = id || "";
+      if (action === "drill-wallet")
+        state.filter = { ...state.filter, walletIds: [id] };
+      if (action === "drill-category") state.drillCategory = id;
+      if (action === "drill-period") {
+        const { start, end } = analyze(
+          state.ledger,
+          state.filter,
+          state.summary,
+        ).series[Number(id)];
+        state.filter = { ...state.filter, start, end };
+      }
+      goTo("transactions");
+      return;
+    }
     if (action === "close-dialog") {
       closeDialog();
       return;
     }
-    if (action === "demo") {
-      if (!confirmDiscard()) return;
-      session = null;
-      state.ledger = demoLedger();
-      state.mode = "demo";
-      state.fileName = "ข้อมูลสมมติสำหรับทดลอง";
-      state.dirty = false;
-      state.actor = "ผู้ทดลอง";
-      adjustPeriod();
-      message("โหมดทดลอง • รายการทั้งหมดเป็นข้อมูลสมมติ สามารถทดลองแก้ไขได้");
-    } else if (action === "open") await openFile();
+    if (action === "open") await openFile();
     else if (action === "new") {
       if (!confirmDiscard()) return;
       session = null;
       state.ledger = emptyLedger();
+      clearDrill();
+      if (state.mode === "demo") state.actor = "";
       state.mode = "file";
+      state.newBook = true;
       state.fileName = "สมุดบัญชีใหม่";
       state.dirty = true;
       state.view = "wallets";
@@ -270,7 +375,7 @@ document.addEventListener("click", async (event) => {
         walletIds: [],
       };
       message(
-        "เริ่มด้วยการเพิ่มกองเงินและยอดตั้งต้นที่ตรวจสอบแล้ว จากนั้นบันทึกเป็น Excel ใหม่",
+        "เริ่มด้วยการเพิ่มบัญชีและยอดตั้งต้นที่ตรวจสอบแล้ว จากนั้นบันทึกเป็น Excel ใหม่",
       );
     } else if (action === "save") await save();
     else if (action === "reload") {
@@ -278,21 +383,25 @@ document.addEventListener("click", async (event) => {
       if (!confirmDiscard()) return;
       await busy(async () => {
         state.ledger = await session.load();
+        adjustPeriod();
         state.dirty = false;
         state.message = "โหลดไฟล์ในเครื่องล่าสุดแล้ว";
       });
     } else if (action === "close-file") {
       if (!confirmDiscard()) return;
       session = null;
-      state.ledger = emptyLedger();
-      state.mode = "welcome";
+      state.ledger = showcaseLedger();
+      state.actor = "ผู้ทดลอง";
+      state.mode = "demo";
+      state.view = "dashboard";
+      adjustPeriod();
       state.dirty = false;
       state.fileName = "";
-      message("ปิดสมุดบัญชีแล้ว");
+      message("ปิดสมุดบัญชีแล้ว ขณะนี้แสดงข้อมูลตัวอย่าง");
     } else if (action === "add-transaction") {
       requireActor();
       if (!state.ledger.wallets.length)
-        throw new Error("กรุณาเพิ่มกองเงินก่อนบันทึกรายการ");
+        throw new Error("กรุณาเพิ่มบัญชีก่อนบันทึกรายการ");
       openDialog("transaction");
     } else if (action === "edit-transaction") {
       requireActor();
@@ -342,7 +451,11 @@ document.addEventListener("click", async (event) => {
       render();
     }
   } catch (error) {
-    if (error.name !== "AbortError") message(error.message);
+    if (error.name !== "AbortError") {
+      message({ type: "error", text: error.message });
+      window.scrollTo({ top: 0, behavior: "instant" });
+      if (!state.actor.trim()) document.getElementById("actor")?.focus();
+    }
   }
 });
 document.addEventListener("input", (event) => {
@@ -359,6 +472,17 @@ document.addEventListener("input", (event) => {
   }
 });
 document.addEventListener("change", (event) => {
+  if (event.target.id === "wallet-filter") {
+    state.filter = {
+      ...state.filter,
+      walletIds: event.target.value ? [event.target.value] : [],
+    };
+    clearDrill();
+    state.message = "";
+    render();
+    document.getElementById("wallet-filter")?.focus({ preventScroll: true });
+    return;
+  }
   if (editor.contains(event.target) && event.target.name === "type")
     updateTypeFields();
 });
@@ -367,11 +491,12 @@ document.addEventListener("submit", (event) => {
   const form = event.target;
   const formId = form.getAttribute("id");
   const fields = Object.fromEntries(new FormData(form));
+  if (formId === "filter-form" || formId === "month-form") clearDrill();
   if (formId === "filter-form") {
     state.filter = {
       start: fields.start,
       end: fields.end,
-      walletIds: fields.walletId ? [fields.walletId] : [],
+      walletIds: state.filter.walletIds,
     };
     state.message = "";
     render();
@@ -463,7 +588,15 @@ document.addEventListener("submit", (event) => {
       state.ledger = next;
       state.dirty = true;
       closeDialog();
-      message("เพิ่มลงร่างแล้ว • กดบันทึก Excel เพื่อเก็บลงไฟล์");
+      const outside =
+        fields.date &&
+        (fields.date < state.filter.start || fields.date > state.filter.end);
+      if (outside) adjustPeriod();
+      const notice =
+        state.mode === "demo"
+          ? "แก้ไขข้อมูลตัวอย่างแล้ว การเปลี่ยนแปลงนี้อยู่ในหน้าทดลองเท่านั้น"
+          : "เพิ่มลงร่างแล้ว กดบันทึกลง Excel เพื่อเก็บลงไฟล์";
+      message(notice + (outside ? " · ปรับช่วงเวลาให้ครอบคลุมรายการแล้ว" : ""));
     }
   } catch (error) {
     let box = editor.querySelector("#dialog-error");
@@ -488,4 +621,5 @@ window.addEventListener("beforeunload", (event) => {
     event.returnValue = "";
   }
 });
+adjustPeriod();
 render();

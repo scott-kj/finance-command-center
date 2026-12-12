@@ -1,3 +1,4 @@
+import { analyze } from "./analytics.js";
 import { money, summarize } from "./domain.js";
 
 export const escapeHtml = (value = "") =>
@@ -13,12 +14,18 @@ const types = { income: "รายรับ", expense: "รายจ่าย", 
 const views = {
   dashboard: "ภาพรวมการเงิน",
   transactions: "รายการรับ–จ่าย",
-  wallets: "กระเป๋าเงิน",
+  wallets: "บัญชี",
   categories: "หมวดหมู่",
   history: "ประวัติการแก้ไข",
   guide: "วิธีใช้งาน",
 };
 const icons = {
+  calendar:
+    '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M7 3v4M17 3v4M7 14h2m3 0h2m-7 3h2"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  user: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a7 7 0 0 1 7-5h2a7 7 0 0 1 7 5v2"/>',
+  net: '<path d="M4 19v-5m5 5V9m5 10v-7m5 7V5M3 9l6-5 5 4 5-5"/>',
+  diagonal: '<path d="M6 18 18 6M7 6h11v11"/>',
   dashboard:
     '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="4" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
   transactions: '<path d="M4 7h16M4 12h16M4 17h10"/><path d="m17 15 3 3-3 3"/>',
@@ -81,15 +88,15 @@ const currency = (value) => e(money(Number.isSafeInteger(value) ? value : 0));
 const amountInput = (value) =>
   money(Number.isSafeInteger(value) ? value : 0).replaceAll(",", "");
 const walletName = (ledger, id) =>
-  ledger.wallets.find((wallet) => wallet.id === id)?.name || "ไม่พบกระเป๋า";
+  ledger.wallets.find((wallet) => wallet.id === id)?.name || "ไม่พบบัญชี";
 const categoryName = (ledger, id) =>
   ledger.categories.find((category) => category.id === id)?.name || "—";
 const isLocked = (ledger, record) =>
   Boolean(
     record?.reversalOf ||
-    ledger.transactions.some(
-      (transaction) => transaction.reversalOf === record?.id,
-    ),
+      ledger.transactions.some(
+        (transaction) => transaction.reversalOf === record?.id,
+      ),
   );
 const badge = (text, tone = "") =>
   `<span class="badge ${e(tone)}">${e(text)}</span>`;
@@ -111,132 +118,326 @@ function messageHtml(state) {
   return `<div class="app-message ${error ? "is-error" : ""}" role="${error ? "alert" : "status"}" aria-atomic="true">${icon(error ? "guide" : "check")}<span>${e(message)}</span></div>`;
 }
 
-function welcome(state) {
-  return `<div class="welcome-shell"><header class="welcome-top"><a class="brand brand-light" href="#main"><span class="brand-symbol" aria-hidden="true">C</span><span>CIBX <b>Accounting</b><small>MIRAI · บัญชีทีม</small></span></a>${badge("ออฟไลน์ · ไฟล์อยู่กับคุณ", "subtle")}</header><main id="main" class="welcome-main" tabindex="-1"><div class="welcome-copy"><p class="eyebrow">จัดการบัญชีทีมอย่างเป็นระบบ</p><h1>เห็นภาพรวมชัด<br><span>จัดการเงินทีมได้มั่นใจ</span></h1><p class="welcome-lead">บันทึกรายรับ–รายจ่าย ดูยอดแต่ละกระเป๋า และจัดทำรายงานจาก Excel ของทีม ในหน้าจอเดียว</p><div class="welcome-actions">${button("open", "เปิดไฟล์ Excel ของทีม", { icon: "folder", className: "primary", disabled: state.busy })}${button("new", "สร้างไฟล์ใหม่", { icon: "plus", disabled: state.busy })}</div><button type="button" class="text-button" data-action="demo"${disabled(state.busy)}>สำรวจก่อนด้วยข้อมูลตัวอย่าง ${icon("arrow")}</button><div class="welcome-compat">${icon("guide")}<p>ใช้ Microsoft Edge หรือ Google Chrome บนคอมพิวเตอร์<br>เลือกไฟล์ Excel ทุกครั้งที่เปิดแอป ไม่ต้องลงชื่อเข้าใช้</p></div>${messageHtml(state)}</div><aside class="welcome-visual" aria-label="การทำงานกับ Excel ในเครื่อง"><div class="visual-heading"><span class="mini-mark">M</span><span>ทำงานเรียบง่าย<br><strong>ข้อมูลอยู่ในไฟล์ของทีม</strong></span></div><div class="visual-ledger"><div class="visual-ledger-top">${icon("file")}<div><strong>Excel ของทีม</strong><small>ไฟล์ในโฟลเดอร์ OneDrive ที่ซิงก์ไว้</small></div>${badge("ในเครื่อง", "gold")}</div><div class="visual-line"><span>01</span><div><strong>เปิดและตรวจข้อมูล</strong><p>รู้ว่าใช้ไฟล์ไหน และเลือกช่วงที่ต้องการ</p></div></div><div class="visual-line"><span>02</span><div><strong>บันทึกรายการอย่างเป็นระบบ</strong><p>กระเป๋า หมวดหมู่ และประวัติการเปลี่ยนแปลง</p></div></div><div class="visual-line"><span>03</span><div><strong>บันทึกกลับ แล้วส่งต่องาน</strong><p>ตรวจผลในไฟล์ และรอ OneDrive ซิงก์</p></div></div></div><div class="visual-bottom">${icon("shield")}<span>ไม่มีการส่งข้อมูลออกไปยังเซิร์ฟเวอร์ของแอป</span></div></aside></main><footer class="welcome-footer"><span>CIBX Accounting · Mirai</span><p>ทีมแก้ไขทีละคน รวมถึงการแก้ใน Excel โดยตรง แอปไม่ล็อกไฟล์บนทุกเครื่องและไม่ยืนยันการซิงก์ OneDrive</p>${button("guide", "วิธีเริ่มใช้งาน", { icon: "guide" })}</footer></div>`;
-}
-
-function filterForm(state) {
-  const walletIds = state.filter?.walletIds || [];
-  return `<div class="report-filter-layout"><form id="month-form" class="month-shortcut" aria-label="เลือกช่วงรายเดือน"><label for="report-month">เลือกเดือน<input id="report-month" name="month" type="month" value="${e((state.filter?.end || today()).slice(0, 7))}" required></label><button class="button" type="submit"${disabled(state.busy)}>ดูรายเดือน</button></form><form id="filter-form" class="filter-bar"><div class="filter-heading">${icon("dashboard")}<span>ขอบเขตรายงาน</span></div><label for="filter-start">ตั้งแต่วันที่<input id="filter-start" name="start" type="date" value="${e(state.filter?.start || "")}" required></label><label for="filter-end">ถึงวันที่<input id="filter-end" name="end" type="date" value="${e(state.filter?.end || "")}" required></label><label for="filter-wallet" class="wallet-filter">กระเป๋าเงิน<select id="filter-wallet" name="walletId"><option value=""${selected(walletIds.length !== 1)}>ทุกกระเป๋า</option>${state.ledger.wallets.map((wallet) => `<option value="${e(wallet.id)}"${selected(walletIds.length === 1 && walletIds[0] === wallet.id)}>${e(wallet.name)}${wallet.archived ? " (หยุดใช้)" : ""}</option>`).join("")}</select></label><button class="button filter-submit" type="submit"${disabled(state.busy)}>แสดงผล</button></form></div>`;
-}
-
-function moneyCard(label, value, note, tone = "", graphic = "") {
-  return `<article class="metric-card ${tone}"><div class="metric-label">${e(label)}${graphic ? icon(graphic) : ""}</div><p class="metric-value">${currency(value)}<span>บาท</span></p><p class="metric-note">${e(note)}</p></article>`;
-}
-
-function monthlyData(state) {
-  const filter = state.filter || {};
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(filter.end || "") ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(filter.start || "")
+const rangeLabel = ({ start, end }) =>
+  start === end ? dateText(start) : `${dateText(start)} – ${dateText(end)}`;
+const pct = (value) =>
+  (value * 100).toLocaleString("th-TH", {
+    maximumFractionDigits: 1,
+    minimumFractionDigits: 1,
+  }) + "%";
+const segment = (action, choices, current, description) =>
+  `<div class="segment" role="group" aria-label="${e(description)}">${Object.entries(
+    choices,
   )
-    return [];
-  const months = [];
-  const cursor = new Date(`${filter.end.slice(0, 7)}-01T12:00:00`);
-  const first = filter.start.slice(0, 7);
-  for (let index = 0; index < 6; index++) {
-    const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
-    if (key < first) break;
-    months.unshift({
-      key,
-      label: cursor.toLocaleDateString("th-TH", {
-        month: "short",
-        year: "2-digit",
-      }),
-      income: 0,
-      expense: 0,
-    });
-    cursor.setMonth(cursor.getMonth() - 1);
-  }
-  for (const transaction of state.summary?.transactions || []) {
-    const month = months.find(
-      (item) => item.key === transaction.date.slice(0, 7),
-    );
-    if (month && ["income", "expense"].includes(transaction.type))
-      month[transaction.type] +=
-        transaction.amountSatang * (transaction.reversalOf ? -1 : 1);
-  }
-  return months;
+    .map(
+      ([id, label]) =>
+        `<button type="button" data-action="${action}" data-id="${id}" aria-pressed="${id === current}">${label}</button>`,
+    )
+    .join("")}</div>`;
+
+function filterForm({ filter, ledger, view, busy }) {
+  const locked = disabled(busy);
+  return `<div class="filters">
+    <details class="popup period"><summary class="button">${icon("calendar")}${e(rangeLabel(filter))}${icon("down")}</summary>
+      <div class="drop-panel">
+        <h3>ช่วงเวลารายงาน</h3>
+        <div class="presets">${[
+          ["all", "เต็มช่วง"],
+          ["6", "6 เดือน"],
+          ["3", "3 เดือน"],
+          ["1", "เดือนล่าสุด"],
+        ]
+          .map(([id, label]) => button("period", label, { id, disabled: busy }))
+          .join("")}</div>
+        <p class="helper">นับย้อนหลังจากเดือนที่มีรายการล่าสุด ภายในช่วงที่บัญชีมีข้อมูล</p>
+        <form id="month-form"><label>เลือกเดือน<input type="month" name="month" required min="1900-01" max="9999-12" value="${e(filter.end.slice(0, 7))}"></label><button class="button"${locked}>ดูรายเดือน</button></form>
+        <form id="filter-form">
+          <label>ตั้งแต่วันที่<input type="date" name="start" required min="1900-01-01" max="9999-12-31" value="${e(filter.start)}"></label>
+          <label>ถึงวันที่<input type="date" name="end" required min="1900-01-01" max="9999-12-31" value="${e(filter.end)}"></label>
+          <button class="button primary"${locked}>ใช้ช่วงวันที่</button>
+        </form>
+      </div>
+    </details>
+    ${view === "wallets" ? "" : `<label class="wallet-picker">${icon("wallets")}<select id="wallet-filter" aria-label="บัญชีที่แสดง"${locked}><option value="">ทุกบัญชี</option>${ledger.wallets.map((w) => `<option value="${e(w.id)}"${selected(filter.walletIds?.[0] === w.id)}>${e(w.name)}</option>`).join("")}</select>${icon("down")}</label>`}
+  </div>`;
 }
 
-function trendChart(state) {
-  const months = monthlyData(state);
-  const values = months.flatMap((month) => [month.income, month.expense]);
-  const maximum = Math.max(1, ...values);
-  const minimum = Math.min(0, ...values);
-  const scale = 128 / (maximum - minimum);
-  const baseline = 22 + maximum * scale;
-  const plotWidth = 500;
-  const group = plotWidth / Math.max(1, months.length);
-  const width = Math.min(35, group / 3);
-  const bars = months
-    .map((month, index) => {
-      const x = 30 + group * (index + 0.5);
-      return (
-        ["income", "expense"]
-          .map((key, position) => {
-            const value = month[key];
-            const height = Math.abs(value * scale);
-            return `<rect class="chart-${key}" x="${x + (position === 0 ? -width - 3 : 3)}" y="${value >= 0 ? baseline - height : baseline}" width="${width}" height="${height}" rx="3"/>`;
-          })
-          .join("") +
-        `<text x="${x}" y="180" text-anchor="middle">${e(month.label)}</text>`
-      );
+// Curves stay between adjacent observed values, with no overshoot at a turn.
+function curve(points) {
+  return points
+    .map(([x, y], i) => {
+      if (!i) return `M${x},${y}`;
+      const [px, py] = points[i - 1],
+        dx = (x - px) * 0.4;
+      return `C${px + dx},${py} ${x - dx},${y} ${x},${y}`;
+    })
+    .join(" ");
+}
+function spark(data, field) {
+  if (data.length < 2) return "";
+  const values = data.map((d) => d[field]),
+    low = Math.min(...values),
+    diff = Math.max(...values) - low;
+  const line = curve(
+    values.map((v, i) => [
+      (i * 88) / (data.length - 1),
+      diff ? 28 - (24 * (v - low)) / diff : 16,
+    ]),
+  );
+  return `<svg class="spark" aria-hidden="true" viewBox="0 0 88 32"><defs><linearGradient id="mini-${field}" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".21"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path fill="url(#mini-${field})" d="${line} L88,32H0Z"/><path d="${line}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+}
+function mesh() {
+  return `<svg aria-hidden="true" class="mesh" viewBox="0 0 320 150" preserveAspectRatio="none">${Array.from({ length: 19 }, (_, i) => `<path d="M-10 ${114 + i * 3} C110 ${203 - i * 2},195 ${45 + i * 6},330 ${5 + i * 6}" stroke="${i < 5 ? "#ffda8a" : "#77b4ff"}" opacity="${0.36 - i * 0.012}" stroke-width=".8" fill="none"/>`).join("")}</svg>`;
+}
+function metrics({ summary: s }, a) {
+  return `<section class="kpis" aria-label="สรุปยอดเงิน หน่วยบาท">${[
+    ["closing", "ยอดคงเหลือ", "wallets", `ยกมา ฿${currency(s.opening)}`],
+    [
+      "income",
+      "รายรับรวม",
+      "income",
+      `${a.incomeCount.toLocaleString("th-TH")} รายการ`,
+    ],
+    [
+      "expense",
+      "รายจ่ายรวม",
+      "expense",
+      `${a.expenseCount.toLocaleString("th-TH")} รายการ`,
+    ],
+    [
+      "net",
+      "รายรับสุทธิ",
+      "net",
+      s.income > 0 && s.expense >= 0
+        ? `จ่าย ${pct(s.expense / s.income)} ของรายรับ`
+        : "ไม่รวมเงินโอน",
+    ],
+  ]
+    .map(([key, title, symbol, note]) => {
+      const link = ["expense", "income"].includes(key);
+      const el = link ? "button" : "article";
+      const amount = currency(s[key]);
+      return `<${el} class="kpi ${key}"${link ? ` type="button" data-action="drill-type" data-id="${key}" title="ดูรายการ${title}"` : ""}>
+    ${key === "closing" ? mesh() : ""}<span class="kpi-head"><span class="glyph">${icon(symbol)}</span>${title}${link ? icon("diagonal") : ""}</span>
+    <strong class="figure" style="--digits:${amount.length + 1}"><span>฿</span>${amount}</strong>
+    <span class="kpi-foot"><span>${note}</span>${key === "closing" ? "" : spark(a.series, key)}</span></${el}>`;
+    })
+    .join("")}</section>`;
+}
+function mixCard(s) {
+  const total = s.income + s.expense,
+    valid = s.income >= 0 && s.expense >= 0 && total > 0;
+  const share = valid ? s.expense / total : 0;
+  const arc = (part, start, color) => {
+    const gap =
+      share > 0 && share < 1 ? Math.min(1.2, share * 40, (1 - share) * 40) : 0;
+    return part
+      ? `<circle cx="100" cy="100" r="83" stroke="${color}" fill="none" stroke-width="21" pathLength="100" stroke-dasharray="${part * 100 - gap} 100" stroke-dashoffset="${-start * 100 - gap / 2}" transform="rotate(-90 100 100)"/>`
+      : "";
+  };
+  return `<section class="card mix"><div class="panel-top"><h2>สัดส่วนรับ–จ่าย</h2><span class="muted">ไม่รวมโอน</span></div>
+    <div class="donut"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="83" fill="none" stroke="#edf1f8" stroke-width="21"/>${valid ? arc(1 - share, 0, "var(--blue)") + arc(share, 1 - share, "var(--amber)") : ""}</svg>
+    <div>${valid ? `<strong>${pct(share)}</strong><span>จ่ายต่อยอดรวม</span>` : `<span>${s.income < 0 || s.expense < 0 ? "มียอดติดลบ" : "ไม่มียอดสุทธิ"}</span>`}</div></div>
+    <div class="mix-rows">${["income", "expense"].map((key) => `<button type="button" data-action="drill-type" data-id="${key}"><span class="key ${key}">${types[key]}</span><b class="numeric">฿${currency(s[key])}</b><strong>${valid ? pct(s[key] / total) : "—"}</strong></button>`).join("")}</div>
+  </section>`;
+}
+
+function chartTable(series) {
+  return `<div class="table-scroll series-table" tabindex="0" role="region" aria-label="ยอดรายช่วง หน่วยบาท"><table><thead><tr><th>งวด</th>${["รับ", "จ่าย", "สุทธิ", "โอนเข้า", "โอนออก", "คงเหลือ"].map((label) => `<th class="numeric">${label}</th>`).join("")}</tr></thead><tbody>${series.map((d, i) => `<tr><td>${button("drill-period", d.label, { id: String(i), className: "link", title: rangeLabel(d) })}</td>${["income", "expense", "net", "transferIn", "transferOut", "closing"].map((key) => `<td class="numeric">${currency(d[key])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function plot(series, balance) {
+  const keys = balance ? ["closing"] : ["income", "expense"];
+  const values = series.flatMap((d) => keys.map((k) => d[k]));
+  const max = Math.max(0, ...values),
+    min = Math.min(0, ...values);
+  const rough = (max - min || 400) / 4,
+    power = 10 ** Math.floor(Math.log10(rough));
+  const step = Math.max(
+    1,
+    Math.ceil(
+      ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((x) => x * power >= rough) ||
+        10) * power,
+    ),
+  );
+  const low = Math.floor(min / step) * step,
+    high = Math.ceil(max / step) * step || (!min ? step * 4 : 0);
+  const y = (v) => (100 * (high - v)) / (high - low);
+  const x = (i) => (series.length === 1 ? 50 : (100 * i) / (series.length - 1));
+  const ticks = Array.from(
+    { length: Math.round((high - low) / step) + 1 },
+    (_, i) => low + i * step,
+  );
+  const axis = (v) =>
+    (v / 100).toLocaleString("th-TH", {
+      maximumFractionDigits: 2,
+      ...(high - low >= 100_000_000 ? { notation: "compact" } : {}),
+    });
+  const paths = keys
+    .map((k) => {
+      const path = curve(series.map((d, i) => [x(i) * 10, y(d[k]) * 2]));
+      return `<defs><linearGradient id="fade-${k}" x2="0" y2="1"><stop stop-color="var(--${k})" stop-opacity=".16"/><stop offset="1" stop-color="var(--${k})" stop-opacity=".012"/></linearGradient></defs>
+    ${series.length === 1 ? "" : `<path d="${path} L1000 ${y(0) * 2} H0 Z" fill="url(#fade-${k})"/>`}
+    <path d="${path}" stroke="var(--${k})" fill="none" stroke-width="2.8" vector-effect="non-scaling-stroke"/>`;
     })
     .join("");
-  return `<section class="card trend-card" aria-labelledby="trend-title"><div class="card-heading"><div><p class="section-kicker">แนวโน้มรายเดือน</p><h2 id="trend-title">รายรับและรายจ่าย</h2></div><div class="chart-legend"><span class="income-key">รายรับ</span><span class="expense-key">รายจ่าย</span></div></div>${months.length ? `<svg class="trend-svg" viewBox="0 0 560 195" aria-hidden="true"><line x1="22" y1="${baseline}" x2="542" y2="${baseline}" class="chart-baseline"/>${bars}</svg><details class="chart-details"><summary>ดูตัวเลขในกราฟ · บาท</summary><div class="table-scroll"><table><caption class="sr-only">รายรับและรายจ่ายรายเดือนตามกราฟ</caption><thead><tr><th scope="col">เดือน</th><th scope="col" class="numeric">รายรับ</th><th scope="col" class="numeric">รายจ่าย</th></tr></thead><tbody>${months.map((month) => `<tr><th scope="row">${e(month.label)}</th><td class="numeric">${currency(month.income)}</td><td class="numeric">${currency(month.expense)}</td></tr>`).join("")}</tbody></table></div></details>` : empty("ยังไม่มีช่วงเวลาสำหรับกราฟ", "เลือกวันเริ่มและวันสิ้นสุดด้านบน")}<p class="helper">แสดงสูงสุด 6 เดือนท้ายของช่วงที่เลือก รวมเฉพาะวันที่ในตัวกรอง ศูนย์หมายถึงไม่มีผลรายรับ–รายจ่ายสุทธิในข้อมูลที่บันทึก</p></section>`;
+  return `<div class="plot-scroll" role="region" aria-label="เลือกช่วงบนกราฟเพื่อดูรายการ" tabindex="0"><div class="plot" style="--samples:${series.length}">
+  ${ticks.map((v) => `<div class="rule ${v === 0 ? "baseline" : ""}" style="top:${y(v)}%"><span>${axis(v)}</span></div>`).join("")}
+  <svg class="paths" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>
+  ${series
+    .map((d, i) => {
+      const desc = `${rangeLabel(d)} รายรับ ${currency(d.income)} รายจ่าย ${currency(d.expense)} คงเหลือ ${currency(d.closing)} บาท`;
+      return `<button type="button" class="sample" data-action="drill-period" data-id="${i}" style="left:${x(i)}%" aria-label="ดูรายการ ${e(desc)}">
+      ${keys.map((k) => `<i class="marker ${k}" style="top:${y(d[k])}%"></i>`).join("")}
+      <span class="tick">${e(d.label)}</span>
+      <span class="tooltip ${x(i) < 40 ? "align-start" : x(i) > 60 ? "align-end" : ""}" aria-hidden="true"><b>${e(rangeLabel(d))}</b>${[
+        ["income", "รายรับ"],
+        ["expense", "รายจ่าย"],
+        ["closing", "คงเหลือ"],
+      ]
+        .map(
+          ([k, label]) =>
+            `<span>${label} <strong>${currency(d[k])}</strong></span>`,
+        )
+        .join("")}<small>ดู ${d.count} รายการ →</small></span>
+    </button>`;
+    })
+    .join("")}</div></div>`;
+}
+function trendCard({ chartMode = "flow" }, a) {
+  const title = {
+    day: "รายวัน",
+    week: "รายสัปดาห์",
+    month: "รายเดือน",
+    quarter: "รายไตรมาส",
+    year: "รายปี",
+  }[a.unit];
+  const balance = chartMode === "balance";
+  return `<section class="card trend"><div class="panel-top"><h2>แนวโน้มการเงิน</h2>${segment("chart-mode", { flow: "รับ–จ่าย", balance: "คงเหลือ", table: "ตาราง" }, chartMode, "มุมมองแนวโน้ม")}</div>
+  <div class="chart-info"><span>${title} · บาท</span>${chartMode === "table" ? "" : balance ? '<span class="key closing">คงเหลือสิ้นงวด</span>' : '<span class="key income">รายรับ</span><span class="key expense">รายจ่าย</span>'}</div>
+  ${chartMode === "table" ? chartTable(a.series) : plot(a.series, balance)}</section>`;
+}
+function movement(s, a) {
+  const cols = [
+    "opening",
+    "income",
+    "expense",
+    "transferIn",
+    "transferOut",
+    "closing",
+  ];
+  const row = (w, i) =>
+    `<tr><th scope="row">${w.id ? `<button type="button" class="fund-link" data-action="drill-wallet" data-id="${e(w.id)}"><i style="--fund:var(--fund-${i % 4})"></i><span>${e(w.name)}</span>${icon("diagonal")}</button>` : "รวม"}</th>${cols.map((k) => `<td class="numeric cell-${k}">${currency(w[k])}</td>`).join("")}</tr>`;
+  return `<section class="card movement"><div class="panel-top"><h2>การเคลื่อนไหวรายบัญชี</h2><div class="movement-tools">${a.transferCount ? button("drill-type", `โอน ${a.transferCount} รายการ`, { id: "transfer", icon: "transfer", className: "link" }) : ""}<span class="muted">${s.wallets.length} บัญชี · บาท</span></div></div>
+    <div class="table-scroll" role="region" aria-label="ยอดแยกบัญชี หน่วยบาท" tabindex="0"><table><thead><tr><th>บัญชี</th>${["ยกมา", "รายรับ", "รายจ่าย", "โอนเข้า", "โอนออก", "คงเหลือ"].map((t) => `<th scope="col" class="numeric">${t}</th>`).join("")}</tr></thead><tbody>${s.wallets.map(row).join("")}</tbody>${s.wallets.length > 1 ? `<tfoot>${row(s)}</tfoot>` : ""}</table></div></section>`;
 }
 
-function categoryChart(state) {
-  const categories = (state.summary?.categories || [])
-    .filter((category) => category.type === "expense")
-    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
-  const limit = categories.slice(0, 5);
-  const maximum = Math.max(
-    1,
-    ...limit.map((category) => Math.abs(category.amount)),
-  );
-  return `<section class="card category-card" aria-labelledby="category-chart-title"><div class="card-heading"><div><p class="section-kicker">สัดส่วนค่าใช้จ่าย</p><h2 id="category-chart-title">รายจ่ายตามหมวด</h2></div>${badge(`${categories.length} หมวด`)}</div>${limit.length ? `<ol class="category-bars">${limit.map((category) => `<li><div><span>${e(category.name)}</span><strong class="numeric ${category.amount < 0 ? "income-text" : ""}">${currency(category.amount)}</strong></div><span class="category-track" aria-hidden="true"><i class="${category.amount < 0 ? "is-negative" : ""}" style="width:${(Math.abs(category.amount) / maximum) * 100}%"></i></span></li>`).join("")}</ol><p class="helper">บาท · ${categories.length > 5 ? "แสดง 5 หมวดที่มีขนาดยอดสูงสุด · " : ""}ค่าติดลบหมายถึงกลับรายการมากกว่ารายจ่ายในช่วง</p>` : empty("ยังไม่มีรายจ่ายในช่วงนี้", "รายการรายจ่ายที่บันทึกจะสรุปตามหมวดที่นี่")}</section>`;
+function ranking({ categoryMode = "expense", summary }, a) {
+  const rows = a[categoryMode + "Categories"],
+    total = summary[categoryMode];
+  const valid = total > 0 && rows.every((r) => r.amount >= 0);
+  return `<section class="card ranking"><div class="panel-top"><h2>สัดส่วนตามหมวด</h2>${segment("category-mode", { expense: "รายจ่าย", income: "รายรับ" }, categoryMode, "เลือกประเภทหมวด")}</div>
+    ${rows.length ? `<div class="rank-list ${categoryMode}">${rows.map((r) => `<button type="button" data-action="drill-category" data-id="${e(r.id)}"><span>${e(r.name)}</span><b class="numeric">฿${currency(r.amount)}</b><strong>${valid ? pct(r.amount / total) : "—"}</strong>${valid ? `<i><i style="width:${(100 * r.amount) / total}%"></i></i>` : ""}</button>`).join("")}</div>${valid ? "" : '<p class="helper inside">งวดนี้มียอดสุทธิเป็นศูนย์หรือมีหมวดติดลบ จึงแสดงเฉพาะจำนวนเงิน</p>'}` : empty("ยังไม่มี" + types[categoryMode], "เลือกช่วงเวลาหรือบัญชีอื่นเพื่อดูสัดส่วน")}
+    </section>`;
 }
-
-function walletTable(rows) {
-  if (!rows.length)
-    return empty(
-      "ยังไม่มีกระเป๋าในขอบเขตนี้",
-      "เพิ่มกระเป๋าเงินหรือปรับตัวกรองเพื่อดูยอด",
-    );
-  return `<div class="table-scroll" tabindex="0" role="region" aria-label="ตารางยอดแต่ละกระเป๋า เลื่อนแนวนอนได้"><table><caption class="sr-only">ยอดยกมา รายรับ รายจ่าย การโอนและยอดคงเหลือ หน่วยบาท</caption><thead><tr><th scope="col">กระเป๋าเงิน</th><th scope="col" class="numeric">ยกมา</th><th scope="col" class="numeric">รายรับ</th><th scope="col" class="numeric">รายจ่าย</th><th scope="col" class="numeric">โอนเข้า</th><th scope="col" class="numeric">โอนออก</th><th scope="col" class="numeric">คงเหลือ</th></tr></thead><tbody>${rows.map((wallet) => `<tr><th scope="row"><span class="table-wallet">${icon("wallets")}${e(wallet.name)}</span></th>${["opening", "income", "expense", "transferIn", "transferOut", "closing"].map((field) => `<td class="numeric ${field === "closing" ? "strong" : ""}">${currency(wallet[field])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+function comparison(s, p) {
+  if (!p) return "";
+  return `<section class="compare card"><div><h2>เทียบงวดก่อน</h2><span class="muted">${e(rangeLabel(p))}</span></div>${[
+    ["income", "รายรับ"],
+    ["expense", "รายจ่าย"],
+    ["net", "สุทธิ"],
+  ]
+    .map(([k, label]) => {
+      const diff = BigInt(s[k]) - BigInt(p[k]);
+      const abs = diff < 0n ? -diff : diff;
+      const formatted =
+        (abs / 100n).toLocaleString("th-TH") +
+        "." +
+        String(abs % 100n).padStart(2, "0");
+      return `<div><span>${label}${diff > 0 ? "เพิ่มขึ้น" : diff < 0 ? "ลดลง" : "เท่าเดิม"}</span><b class="numeric">${diff !== 0n ? `฿${formatted}` : "—"}</b></div>`;
+    })
+    .join("")}</section>`;
 }
-
 function dashboard(state) {
+  const s = state.summary;
   if (state.summaryError)
-    return `<section class="card">${empty("ยังคำนวณรายงานช่วงนี้ไม่ได้", state.summaryError)}</section>`;
-  const summary = state.summary || {};
-  return `<div class="metrics-grid">${moneyCard("ยอดยกมาต้นช่วง", summary.opening, "ก่อนวันเริ่มต้นที่เลือก", "", "wallets")}${moneyCard("รายรับในช่วง", summary.income, "หักผลกลับรายการแล้ว", "", "income")}${moneyCard("รายจ่ายในช่วง", summary.expense, "ไม่รวมการโอนระหว่างกระเป๋า", "", "expense")}${moneyCard("ยอดคงเหลือปลายช่วง", summary.closing, "รวมผลการโอนเข้าและออก", "featured", "wallets")}</div><div class="dashboard-charts">${trendChart(state)}${categoryChart(state)}</div><section class="card"><div class="card-heading"><div><p class="section-kicker">ยอดรวมตามกระเป๋า</p><h2>เงินในแต่ละกระเป๋า</h2></div><button type="button" class="text-button" data-view="wallets">จัดการกระเป๋า ${icon("arrow")}</button></div>${walletTable(summary.wallets || [])}<p class="helper card-footnote">ยอดยกมา + รายรับ − รายจ่าย + โอนเข้า − โอนออก = ยอดคงเหลือ · บาท (THB)</p></section><section class="card"><div class="card-heading"><div><p class="section-kicker">ความเคลื่อนไหวล่าสุด</p><h2>รายการล่าสุดในช่วง</h2></div><button type="button" class="text-button" data-view="transactions">ดูทุกรายการ ${icon("arrow")}</button></div>${transactionTable(state, [...(summary.transactions || [])].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), false)}</section>`;
+    return empty(
+      "ช่วงนี้ยังคำนวณยอดไม่ได้",
+      "เลือกวันที่ให้ครอบคลุมฐานประวัติของทุกบัญชีที่เลือก",
+      button("period", "ดูช่วงที่รองรับ", { id: "all", icon: "calendar" }),
+    );
+  if (!s.wallets.length)
+    return `<section class="card">${empty("ยังไม่มีบัญชี", "เพิ่มบัญชีและระบุยอดตั้งต้นเพื่อเริ่มบันทึก", button("add-wallet", "เพิ่มบัญชี", { icon: "plus" }))}</section>`;
+  let a;
+  try {
+    a = analyze(state.ledger, state.filter, s);
+  } catch (error) {
+    return `<p class="notice error" role="alert">${e(error.message)} กรุณาลดช่วงเวลาหรือเลือกทีละบัญชี</p>`;
+  }
+  return `<div class="dashboard">
+    ${metrics(state, a)}
+    ${s.expense < 0 || s.income < 0 ? `<p class="notice error">${s.expense < 0 ? "ค่าติดลบหมายถึงกลับรายการมากกว่ารายจ่ายในช่วงนี้ " : ""}${s.income < 0 ? "ยอดกลับรายรับสูงกว่ารายรับในช่วงนี้" : ""} จึงงดแสดงวงแหวนสัดส่วน</p>` : ""}
+    ${comparison(s, a.previous)}
+    <div class="graphs">${trendCard(state, a)}${mixCard(s)}</div>
+    ${movement(s, a)}
+    <div class="detail-row">${ranking(state, a)}<section class="card latest"><div class="panel-top"><h2>รายการล่าสุด</h2>${button("drill-type", `ดูทั้งหมด (${s.transactions.length})`, { className: "link", icon: "arrow" })}</div>
+      ${
+        s.transactions.length
+          ? `<ul>${s.transactions
+              .slice(0, 6)
+              .map(
+                (t) =>
+                  `<li><span class="glyph ${t.type}">${icon(t.type)}</span><div><b>${e(t.description || categoryName(state.ledger, t.categoryId))}${t.reversalOf ? " · กลับรายการ" : ""}</b><small>${e(dateText(t.date))} · ${e(walletName(state.ledger, t.walletId))}${t.toWalletId ? " → " + e(walletName(state.ledger, t.toWalletId)) : ""}</small></div>${transactionAmount(t, state.filter.walletIds)}</li>`,
+              )
+              .join("")}</ul>`
+          : empty(
+              "ยังไม่มีรายการในงวดนี้",
+              "เลือกช่วงเวลาอื่น หรือเพิ่มรายการใหม่",
+            )
+      }</section>
+    </div>
+  </div>`;
 }
-
-function transactionAmount(transaction) {
+function transactionAmount(transaction, selectedIds = []) {
+  const transfer = transaction.type === "transfer";
   const reverse = transaction.reversalOf ? -1 : 1;
-  const direction = transaction.type === "expense" ? -1 : 1;
-  const value = transaction.amountSatang * direction * reverse;
-  return `<span class="numeric ${transaction.type === "transfer" ? "" : value < 0 ? "expense-text" : "income-text"}">${value > 0 ? "+" : value < 0 ? "−" : ""}${currency(Math.abs(value))}</span>`;
+  const source =
+    !selectedIds.length || selectedIds.includes(transaction.walletId);
+  const target =
+    !selectedIds.length || selectedIds.includes(transaction.toWalletId);
+  const direction = transfer
+    ? Number(target) - Number(source)
+    : transaction.type === "expense"
+      ? -1
+      : 1;
+  const sign = direction * reverse;
+  const tone = transfer ? "" : sign < 0 ? "expense-text" : "income-text";
+  return `<span class="numeric ${tone}">${sign > 0 ? "+" : sign < 0 ? "−" : ""}${currency(transaction.amountSatang)}</span>`;
 }
 
 function transactionTable(state, rows, actions = true) {
+  const assigned = new Set(
+    state.ledger.changes
+      .filter(
+        (c) =>
+          c.action === "transaction.import" &&
+          c.reason?.includes("กำหนดให้ลงวันที่"),
+      )
+      .map((c) => c.entityId),
+  );
   const ledger = state.ledger;
   if (!rows.length)
     return empty(
       "ไม่พบรายการในขอบเขตนี้",
-      "ลองเปลี่ยนช่วงเวลา กระเป๋า หรือคำค้น หรือเริ่มบันทึกรายการใหม่",
+      "ลองเปลี่ยนช่วงเวลา บัญชี หรือคำค้น หรือเริ่มบันทึกรายการใหม่",
       button("add-transaction", "เพิ่มรายการ", {
         icon: "plus",
         disabled: state.busy,
       }),
     );
-  return `<div class="table-scroll ledger-table" tabindex="0" role="region" aria-label="ตารางรายการรับจ่าย เลื่อนดูข้อมูลได้"><table><caption class="sr-only">รายการในช่วงที่เลือก เครื่องหมายกลับรายการเป็นผลตรงข้ามรายการเดิม การโอนไม่ใช่รายรับหรือรายจ่าย</caption><thead><tr><th scope="col">วันที่</th><th scope="col">รายการ / หมวด</th><th scope="col">กระเป๋า</th><th scope="col">ประเภท</th><th scope="col" class="numeric">จำนวนเงิน · บาท</th>${actions ? '<th scope="col">จัดการ</th>' : ""}</tr></thead><tbody>${rows
+  return `<div class="table-scroll ledger-table" tabindex="0" role="region" aria-label="ตารางรายการรับจ่าย เลื่อนดูข้อมูลได้"><table><caption class="sr-only">รายการในช่วงที่เลือก เครื่องหมายกลับรายการเป็นผลตรงข้ามรายการเดิม การโอนไม่ใช่รายรับหรือรายจ่าย</caption><thead><tr><th scope="col">วันที่</th><th scope="col">รายการ / หมวด</th><th scope="col">บัญชี</th><th scope="col">ประเภท</th><th scope="col" class="numeric">จำนวนเงิน · บาท</th>${actions ? '<th scope="col">จัดการ</th>' : ""}</tr></thead><tbody>${rows
     .map((transaction) => {
       const locked = isLocked(ledger, transaction);
-      return `<tr><td class="date-cell">${e(dateText(transaction.date))}</td><td><strong class="transaction-description">${e(transaction.description || types[transaction.type] || "รายการ")}</strong><small class="cell-secondary">${e(transaction.type === "transfer" ? "ไม่นับรายรับ–รายจ่าย" : categoryName(ledger, transaction.categoryId))}${transaction.reference ? ` · อ้างอิง ${e(transaction.reference)}` : ""}</small>${transaction.originalCategory ? `<small class="cell-secondary">ประเภทต้นทาง: ${e(transaction.originalCategory)}</small>` : ""}</td><td class="wallet-cell">${e(walletName(ledger, transaction.walletId))}${transaction.type === "transfer" ? `<span class="transfer-route">${icon("arrow")}${e(walletName(ledger, transaction.toWalletId))}</span>` : ""}</td><td>${badge(types[transaction.type] || transaction.type, transaction.type)}${transaction.reversalOf ? badge("กลับรายการ", "warning") : locked ? badge("มีรายการกลับ", "muted") : ""}</td><td class="numeric strong">${transactionAmount(transaction)}${transaction.reversalOf ? '<small class="cell-secondary">ผลตรงข้ามรายการเดิม</small>' : ""}</td>${actions ? `<td><div class="row-actions">${button("edit-transaction", "แก้ไข", { id: transaction.id, icon: "edit", className: "small", disabled: state.busy || locked, title: locked ? "รายการที่กลับแล้วและรายการกลับแก้ไขไม่ได้" : "แก้ไขรายการ" })}${button("reverse-transaction", "กลับรายการ", { id: transaction.id, className: "small quiet", disabled: state.busy || locked, title: locked ? "กลับรายการได้เพียงครั้งเดียว" : "บันทึกผลตรงข้ามโดยเก็บรายการเดิม" })}</div></td>` : ""}</tr>`;
+      return `<tr><td class="date-cell">${e(dateText(transaction.date))}${assigned.has(transaction.id) ? '<small class="cell-secondary">กำหนดวันที่แทน</small>' : ""}</td><td><strong class="transaction-description">${e(transaction.description || types[transaction.type] || "รายการ")}</strong><small class="cell-secondary">${e(transaction.type === "transfer" ? "ไม่นับรายรับ–รายจ่าย" : categoryName(ledger, transaction.categoryId))}${transaction.reference ? ` · อ้างอิง ${e(transaction.reference)}` : ""}</small>${transaction.originalCategory ? `<small class="cell-secondary">ประเภทต้นทาง · ${e(transaction.originalCategory)}</small>` : ""}</td><td class="wallet-cell">${e(walletName(ledger, transaction.walletId))}${transaction.type === "transfer" ? `<span class="transfer-route">${icon("arrow")}${e(walletName(ledger, transaction.toWalletId))}</span>` : ""}</td><td>${badge(types[transaction.type] || transaction.type, transaction.type)}${transaction.reversalOf ? badge("กลับรายการ", "warning") : locked ? badge("มีรายการกลับ", "muted") : ""}</td><td class="numeric strong">${transactionAmount(transaction, state.filter.walletIds)}${transaction.reversalOf ? '<small class="cell-secondary">ผลตรงข้ามรายการเดิม</small>' : ""}</td>${actions ? `<td><div class="row-actions">${button("edit-transaction", "แก้ไข", { id: transaction.id, icon: "edit", className: "small", disabled: state.busy || locked, title: locked ? "รายการที่กลับแล้วและรายการกลับแก้ไขไม่ได้" : "แก้ไขรายการ" })}${button("reverse-transaction", "กลับรายการ", { id: transaction.id, className: "small quiet", disabled: state.busy || locked, title: locked ? "กลับรายการได้เพียงครั้งเดียว" : "บันทึกผลตรงข้ามโดยเก็บรายการเดิม" })}</div></td>` : ""}</tr>`;
     })
     .join("")}</tbody></table></div>`;
 }
@@ -248,6 +449,11 @@ function transactionsView(state) {
     .trim()
     .toLocaleLowerCase("th-TH");
   const rows = [...(state.summary?.transactions || [])]
+    .filter(
+      (t) =>
+        (!state.drillType || t.type === state.drillType) &&
+        (!state.drillCategory || t.categoryId === state.drillCategory),
+    )
     .filter(
       (transaction) =>
         !query ||
@@ -267,7 +473,7 @@ function transactionsView(state) {
           .includes(query),
     )
     .sort((a, b) => b.date.localeCompare(a.date));
-  return `<section class="card"><div class="ledger-toolbar"><div><h2>รายการในช่วงที่เลือก</h2><p class="helper">${rows.length.toLocaleString("th-TH")} รายการ · ค้นหาเปลี่ยนเฉพาะรายการที่แสดง ไม่เปลี่ยนยอดรายงาน</p></div><label class="search-field" for="transaction-search"><span class="sr-only">ค้นหารายการ หมวด กระเป๋า หรือเลขอ้างอิง</span>${icon("search")}<input id="transaction-search" type="search" value="${e(state.search || "")}" placeholder="ค้นหารายการ หมวด หรืออ้างอิง" autocomplete="off"></label></div>${transactionTable(state, rows)}<p class="helper card-footnote">รายรับ + / รายจ่าย − · กลับรายการแสดงเครื่องหมายตรงข้าม · โอนเงินแสดง + และการกลับโอน − ตามรายการต้นฉบับ โดยไม่นับเป็นรายรับ–รายจ่าย</p></section>`;
+  return `<section class="card">${state.returnFilter ? `<div class="drill-return">${button("back-dashboard", "กลับภาพรวมเดิม", { className: "link", icon: "arrow" })}<strong>${e(state.drillCategory ? categoryName(state.ledger, state.drillCategory) : types[state.drillType] || "ทุกรายการ")}</strong>${state.drillType || state.drillCategory ? button("clear-drill", "ล้างตัวกรองรายการ", { icon: "close", className: "quiet" }) : ""}</div>` : ""}<div class="ledger-toolbar"><div><h2>รายการในช่วงที่เลือก</h2><p class="helper">${rows.length.toLocaleString("th-TH")} รายการ · ค้นหาเปลี่ยนเฉพาะรายการที่แสดง ไม่เปลี่ยนยอดรายงาน</p></div><label class="search-field" for="transaction-search"><span class="sr-only">ค้นหารายการ หมวด บัญชี หรือเลขอ้างอิง</span>${icon("search")}<input id="transaction-search" type="search" value="${e(state.search || "")}" placeholder="ค้นหารายการ หมวด หรืออ้างอิง" autocomplete="off"></label></div>${transactionTable(state, rows)}<p class="helper card-footnote">รายรับ + / รายจ่าย − · กลับรายการแสดงเครื่องหมายตรงข้าม · เมื่อดูบัญชีเดียว โอนเข้า + และโอนออก − เมื่อรวมสองฝั่งจะแสดงยอดโอนโดยไม่มีเครื่องหมาย ไม่นับโอนเป็นรายรับหรือรายจ่าย</p></section>`;
 }
 
 function walletsView(state) {
@@ -291,16 +497,16 @@ function walletsView(state) {
       }
     }),
   );
-  return `<section class="card"><div class="card-heading"><div><p class="section-kicker">จัดการกระเป๋าและกองทุน</p><h2>กระเป๋าและกองทุนของทีม</h2><p class="helper">ยอดถึง ${e(dateText(state.filter?.end))} · หน่วยบาท · แสดงทุกกระเป๋า</p></div>${button("add-wallet", "เพิ่มกระเป๋า", { icon: "plus", className: "primary", disabled: state.busy })}</div>${
+  return `<section class="card"><div class="card-heading"><div><p class="section-kicker">จัดการยอดตั้งต้น</p><h2>บัญชีของทีม</h2><p class="helper">ยอดถึง ${e(dateText(state.filter?.end))} · หน่วยบาท · แสดงทุกบัญชี</p></div>${button("add-wallet", "เพิ่มบัญชี", { icon: "plus", className: "primary", disabled: state.busy })}</div>${
     state.ledger.wallets.length
       ? `<div class="wallet-card-grid">${state.ledger.wallets
           .map((wallet) => {
             const balance = balances.get(wallet.id);
-            return `<article class="wallet-card"><div class="wallet-card-top"><span class="wallet-glyph">${icon("wallets")}</span>${wallet.archived ? badge("หยุดใช้", "muted") : badge("THB")}</div><h3>${e(wallet.name)}</h3>${balance?.error || !Number.isSafeInteger(balance?.value) ? `<p class="wallet-balance unavailable">ยังคำนวณไม่ได้</p><p class="helper coverage-note">${e(balance?.error || "ไม่พบยอดสำหรับช่วงนี้")}</p>` : `<p class="wallet-balance numeric">${currency(balance.value)}<span>บาท</span></p>`}<p class="helper">ยอดเริ่มต้น ${currency(wallet.openingSatang)} บาท<br>มีผล ${e(dateText(wallet.openingDate))}</p><div class="wallet-card-footer">${button("edit-wallet", "แก้ไขกระเป๋า", { id: wallet.id, icon: "edit", className: "quiet", disabled: state.busy })}</div></article>`;
+            return `<article class="wallet-card"><div class="wallet-card-top"><span class="wallet-glyph">${icon("wallets")}</span>${wallet.archived ? badge("หยุดใช้", "muted") : badge("THB")}</div><h3>${e(wallet.name)}</h3>${balance?.error || !Number.isSafeInteger(balance?.value) ? `<p class="wallet-balance unavailable">ยังคำนวณไม่ได้</p><p class="helper coverage-note">${e(balance?.error || "ไม่พบยอดสำหรับช่วงนี้")}</p>` : `<p class="wallet-balance numeric">${currency(balance.value)}<span>บาท</span></p>`}<p class="helper">ยอดเริ่มต้น ${currency(wallet.openingSatang)} บาท<br>มีผล ${e(dateText(wallet.openingDate))}</p><div class="wallet-card-footer">${button("edit-wallet", "แก้ไขบัญชี", { id: wallet.id, icon: "edit", className: "quiet", disabled: state.busy })}</div></article>`;
           })
           .join("")}</div>`
       : empty(
-          "สร้างกระเป๋าแรกของทีม",
+          "สร้างบัญชีแรกของทีม",
           "ตั้งชื่อและยอดเริ่มต้นพร้อมวันที่ ก่อนบันทึกรายการรับ–จ่าย",
         )
   }<div class="inline-note">${icon("guide")}<p>วันเริ่มนับยอดต้องครอบคลุมประวัติที่จะใช้ รายการก่อนวันเริ่มต้นจะยังบันทึกไม่ได้ การเปลี่ยนยอดเริ่มต้นมีผลต่อยอดคงเหลือย้อนหลัง</p></div></section>`;
@@ -350,11 +556,12 @@ function historyValue(value, ledger) {
 
 function historyView(state) {
   const actions = {
+    "transaction.import": "นำเข้ารายการ",
     "transaction.add": "เพิ่มรายการ",
     "transaction.edit": "แก้ไขรายการ",
     "transaction.reverse": "กลับรายการ",
-    "wallet.add": "เพิ่มกระเป๋า",
-    "wallet.edit": "แก้ไขกระเป๋า",
+    "wallet.add": "เพิ่มบัญชี",
+    "wallet.edit": "แก้ไขบัญชี",
     "category.add": "เพิ่มหมวด",
     "category.edit": "แก้ไขหมวด",
     add: "เพิ่มข้อมูล",
@@ -365,25 +572,25 @@ function historyView(state) {
     addTransaction: "เพิ่มรายการ",
     editTransaction: "แก้ไขรายการ",
     reverseTransaction: "กลับรายการ",
-    saveWallet: "บันทึกกระเป๋า",
+    saveWallet: "บันทึกบัญชี",
     saveCategory: "บันทึกหมวด",
     "transaction:add": "เพิ่มรายการ",
     "transaction:edit": "แก้ไขรายการ",
     "transaction:reverse": "กลับรายการ",
-    "wallet:save": "บันทึกกระเป๋า",
+    "wallet:save": "บันทึกบัญชี",
     "category:save": "บันทึกหมวด",
   };
   const changes = [...state.ledger.changes].sort((a, b) =>
     String(b.at).localeCompare(String(a.at)),
   );
-  return `<section class="card"><div class="card-heading"><div><p class="section-kicker">ตรวจสอบย้อนหลัง</p><h2>เก็บที่มาของการเปลี่ยนแปลง</h2></div>${badge(changes.length.toLocaleString("th-TH") + " เหตุการณ์")}</div><div class="inline-note">${icon("guide")}<p>ชื่อผู้บันทึกเป็นชื่อที่กรอกเอง ไม่ได้ยืนยันตัวตน ประวัตินี้เป็นการเปลี่ยนผ่านแอป การแก้ไฟล์ Excel โดยตรงอาจไม่มีประวัติระดับรายการ</p></div>${changes.length ? `<ol class="history-list">${changes.map((change) => `<li><div class="history-marker" aria-hidden="true"></div><div class="history-entry"><div class="history-entry-heading"><h3>${e(actions[change.action] || "เปลี่ยนแปลงข้อมูล")}</h3><time>${e(timeText(change.at))}</time></div><p class="history-actor">${e(change.actor || "ไม่ระบุผู้บันทึก")}</p>${change.reason ? `<p class="history-reason">${e(change.reason)}</p>` : ""}<details><summary>ดูรายละเอียดการเปลี่ยนแปลง</summary><dl class="history-diff"><div><dt>ก่อน</dt><dd>${e(historyValue(change.before, state.ledger))}</dd></div><div><dt>หลัง</dt><dd>${e(historyValue(change.after, state.ledger))}</dd></div></dl></details></div></li>`).join("")}</ol>` : empty("ยังไม่มีประวัติการเปลี่ยนแปลง", "เมื่อบันทึกรายการ กระเป๋า หรือหมวดผ่านแอป จะแสดงประวัติที่นี่")}</section>`;
+  return `<section class="card"><div class="card-heading"><div><p class="section-kicker">ตรวจสอบย้อนหลัง</p><h2>เก็บที่มาของการเปลี่ยนแปลง</h2></div>${badge(changes.length.toLocaleString("th-TH") + " เหตุการณ์")}</div><div class="inline-note">${icon("guide")}<p>ชื่อผู้บันทึกเป็นชื่อที่กรอกเอง ไม่ได้ยืนยันตัวตน ประวัตินี้เป็นการเปลี่ยนผ่านแอป การแก้ไฟล์ Excel โดยตรงอาจไม่มีประวัติระดับรายการ</p></div>${changes.length ? `<ol class="history-list">${changes.map((change) => `<li><div class="history-marker" aria-hidden="true"></div><div class="history-entry"><div class="history-entry-heading"><h3>${e(actions[change.action] || "เปลี่ยนแปลงข้อมูล")}</h3><time>${e(timeText(change.at))}</time></div><p class="history-actor">${e(change.actor || "ไม่ระบุผู้บันทึก")}</p>${change.reason ? `<p class="history-reason">${e(change.reason)}</p>` : ""}<details><summary>ดูรายละเอียดการเปลี่ยนแปลง</summary><dl class="history-diff"><div><dt>ก่อน</dt><dd>${e(historyValue(change.before, state.ledger))}</dd></div><div><dt>หลัง</dt><dd>${e(historyValue(change.after, state.ledger))}</dd></div></dl></details></div></li>`).join("")}</ol>` : empty("ยังไม่มีประวัติการเปลี่ยนแปลง", "เมื่อบันทึกรายการ บัญชี หรือหมวดผ่านแอป จะแสดงประวัติที่นี่")}</section>`;
 }
 
 function guideView() {
   const steps = [
     [
       "เปิดไฟล์ที่ถูกต้อง",
-      "ใช้ Edge หรือ Chrome บนคอมพิวเตอร์ เปิด HTML แล้วเลือก Excel ของทีมทุกครั้ง รองรับไฟล์ตามแบบของ Mirai เท่านั้น ไฟล์ประวัติเก่าต้องจัดรูปแบบและตรวจวันที่ก่อนนำมาใช้",
+      "เมื่อเปิด HTML จะเห็นตัวอย่าง ให้กด “เปิดไฟล์ Excel” แล้วเลือกสมุดบัญชีของทีมใน Edge หรือ Chrome ทุกครั้ง รองรับไฟล์ตามแบบของ Mirai เท่านั้น ไฟล์ประวัติเก่าต้องจัดรูปแบบและตรวจวันที่ก่อนนำมาใช้",
     ],
     [
       "รับช่วงงานก่อนแก้ไข",
@@ -391,56 +598,77 @@ function guideView() {
     ],
     [
       "กรอกชื่อผู้บันทึก แล้วเริ่มทำงาน",
-      "ชื่อใช้ประกอบประวัติและเป็นข้อมูลที่กรอกเอง เพิ่มกระเป๋าและหมวดก่อนบันทึกรายรับ–รายจ่าย การโอนต้องระบุต้นทางและปลายทางต่างกัน",
+      "ชื่อใช้ประกอบประวัติและเป็นข้อมูลที่กรอกเอง เพิ่มบัญชีและหมวดก่อนบันทึกรายรับ–รายจ่าย การโอนต้องระบุต้นทางและปลายทางต่างกัน",
     ],
     [
       "บันทึกกลับไฟล์ให้เสร็จ",
       "การกดบันทึกในแบบฟอร์มเปลี่ยนข้อมูลในหน้าแอปก่อน ต้องกด “บันทึกลง Excel” เพื่อเขียนไฟล์ หากไฟล์เปลี่ยนจากที่เปิดไว้ แอปจะหยุดให้ตรวจสอบก่อน ไม่ควรปิดหน้าทั้งที่มีรายการค้าง",
     ],
     [
+      "อ่านภาพรวมและตรวจที่มาของยอด",
+      "เลือกวันที่และบัญชี กดที่จุดบนกราฟ ชื่อบัญชี ยอดรับจ่าย หรือหมวด เพื่อดูรายการที่เกี่ยวข้อง กดกลับภาพรวมเดิมเพื่อคืนตัวกรอง เปรียบเทียบงวดเต็มเดือนกับจำนวนเดือนก่อนหน้าเท่ากัน ส่วนช่วงอื่นเทียบจำนวนวันเท่ากัน หากข้อมูลก่อนหน้าไม่พอจะไม่แสดงผลเปรียบเทียบ",
+    ],
+    [
       "ส่งออกรายงานและส่งต่องาน",
-      "เลือกช่วงเวลาและกระเป๋าเพื่อส่งออก Excel ใหม่ หรือใช้ “พิมพ์ / บันทึก PDF” แล้วเลือก Save as PDF ในหน้าต่างพิมพ์ของเบราว์เซอร์ การส่งออกรายงานไม่แทนการบันทึกข้อมูลหลัก",
+      "ปุ่มส่งออกใช้ช่วงเวลาและบัญชีที่เลือก โดยรวมทุกหมวดในงวดนั้น เลือกส่งออก Excel ใหม่ หรือใช้ “พิมพ์ / บันทึก PDF” แล้วเลือก Save as PDF ในหน้าต่างพิมพ์ของเบราว์เซอร์ การส่งออกรายงานไม่แทนการบันทึกข้อมูลหลัก",
     ],
   ];
   return `<section class="card guide-card"><div class="card-heading"><div><p class="section-kicker">ขั้นตอนการทำงาน</p><h2>เริ่มต้นและทำงานร่วมกัน</h2><p class="helper">ออฟไลน์ · เงินบาท · ไฟล์ Excel ในเครื่องที่คุณเลือก</p></div>${icon("guide")}</div><ol class="guide-steps">${steps.map(([title, description], index) => `<li><span class="guide-number">0${index + 1}</span><div><h3>${e(title)}</h3><p>${e(description)}</p></div></li>`).join("")}</ol><div class="guide-grid"><article><h3>การกลับรายการ</h3><p>สร้างรายการผลตรงข้ามและคงต้นฉบับไว้ กลับได้ครั้งเดียว รายการกลับและต้นฉบับที่กลับแล้วแก้ไขไม่ได้ เลือกวันที่ให้ตรงช่วงที่ต้องการรับรู้ผล</p></article><article><h3>วันเริ่มนับยอด</h3><p>ยอดเริ่มต้นอยู่ก่อนกิจกรรมในวันเริ่มต้น รายการก่อนหน้านั้นใช้ไม่ได้ ต้องทบทวนยอดตั้งต้นและประวัติร่วมกันก่อน ไม่เลื่อนวันเพียงเพื่อข้ามการตรวจสอบ</p></article><article><h3>ข้อมูลไม่ออกไปไหน</h3><p>แอปทำงานในเบราว์เซอร์โดยไม่มี API หรือบัญชีออนไลน์ของแอป OneDrive เป็นผู้ซิงก์ไฟล์แยกต่างหาก สำรองไฟล์ก่อนเปลี่ยนโครงสร้างหรือแก้ใน Excel โดยตรง</p></article></div></section>`;
 }
 
-export function renderApp(state) {
-  if (state.mode === "welcome" && state.view !== "guide") return welcome(state);
-  const ledger = state.ledger;
-  const view = views[state.view] ? state.view : "dashboard";
-  const modeDemo = state.mode === "demo";
-  const hasFile = state.mode === "file";
-  const headlineAction = ["dashboard", "transactions"].includes(view)
-    ? button("add-transaction", "เพิ่มรายการ", {
-        className: "primary",
-        icon: "plus",
-        disabled:
-          state.busy || !ledger.wallets.some((wallet) => !wallet.archived),
-      })
-    : "";
-  const viewHtml =
-    view === "guide"
-      ? guideView()
-      : view === "transactions"
-        ? transactionsView(state)
-        : view === "wallets"
-          ? walletsView(state)
-          : view === "categories"
-            ? categoriesView(state)
-            : view === "history"
-              ? historyView(state)
-              : dashboard(state);
-  return `<a class="skip-link" href="#main">ข้ามไปเนื้อหาหลัก</a><div class="app-layout"><aside class="app-sidebar"><a class="brand" href="#main"><span class="brand-symbol" aria-hidden="true">C</span><span>CIBX <b>Accounting</b><small>MIRAI · บัญชีทีม</small></span></a><p class="nav-caption">พื้นที่ทำงาน</p><nav class="main-navigation" aria-label="เมนูหลัก">${Object.entries(
-    views,
-  )
+function fileTools(state) {
+  const busy = state.busy,
+    demo = state.mode === "demo";
+  return `<header class="workspace-bar">
+    <div class="source">${demo ? `${badge("ข้อมูลตัวอย่าง", "gold")}<span>เปิด Excel เพื่อดูบัญชีของทีม</span>` : `${icon("file")}<strong title="${e(state.fileName)}">${e(state.fileName || "สมุดบัญชีใหม่")}</strong>${state.dirty ? badge("รอบันทึก", "warning") : ""}`}${busy ? '<span role="status" class="busy-status"><i></i>กำลังดำเนินการ…</span>' : ""}</div>
+    <div class="file-tools">
+    ${demo ? button("new", "สร้างสมุดบัญชี", { icon: "plus", className: "quiet", disabled: busy }) : `<label class="actor">${icon("user")}<input id="actor" aria-label="ชื่อผู้บันทึก" placeholder="ชื่อผู้บันทึก" value="${e(state.actor)}" maxlength="100" autocomplete="off"${disabled(busy)}></label>${button("save", "บันทึกลง Excel", { icon: "save", className: "primary", disabled: busy || !state.dirty })}`}
+    ${demo ? button("open", "เปิดไฟล์ Excel", { icon: "folder", className: "primary", disabled: busy }) : `<details class="popup"><summary class="button">${icon("folder")}ไฟล์ ${icon("down")}</summary><div class="drop-panel actions">${button("open", "เปิดไฟล์ Excel", { icon: "folder", disabled: busy })}${button("reload", "อ่านไฟล์ใหม่", { icon: "reload", disabled: busy || state.newBook })}${button("new", "สร้างสมุดบัญชี", { icon: "plus", disabled: busy })}${state.dirty ? button("copy-draft", "ดาวน์โหลดสำเนาร่าง", { icon: "download", disabled: busy }) : ""}${button("close-file", "ปิดสมุดบัญชี", { icon: "close", disabled: busy })}</div></details>`}
+    </div></header>`;
+}
+function exportActions(state) {
+  const locked = state.busy || Boolean(state.summaryError);
+  return `<details class="popup export"><summary class="button">${icon("download")}ส่งออก${icon("down")}</summary><div class="drop-panel actions">
+    <p>รายงานตามวันที่และบัญชีที่เลือก<br>รวมทุกหมวดและประเภท แม้กรองรายการหรือคำค้นอยู่</p>
+    ${button("export-excel", "ส่งออก Excel", { icon: "file", disabled: locked })}${button("export-pdf", "พิมพ์ / บันทึก PDF", { icon: "print", disabled: locked })}
+  </div></details>`;
+}
+function sidebar(view) {
+  const nav = Object.entries(views)
     .map(
       ([key, label]) =>
-        `<button type="button" data-view="${key}" class="nav-item ${key === view ? "is-active" : ""}"${key === view ? ' aria-current="page"' : ""}>${icon(key)}<span>${e(label)}</span></button>`,
+        `<button type="button" data-view="${key}" class="nav-item"${key === view ? ' aria-current="page"' : ""}>${icon(key)}<span>${e(label)}</span></button>`,
     )
-    .join(
-      "",
-    )}</nav><div class="sidebar-bottom"><div class="local-file-label">${icon("file")}<span>${modeDemo ? "โหมดตัวอย่าง" : hasFile ? "ไฟล์ที่เปิดในเครื่อง" : "ยังไม่เปิดไฟล์"}</span></div><p class="sidebar-filename">${e(modeDemo ? "ข้อมูลสมมติสำหรับทดลอง" : state.fileName || "เลือก Excel เพื่อเริ่มงาน")}</p><span class="sidebar-status">${state.dirty ? "มีข้อมูลรอบันทึกลงไฟล์" : "ไม่มีการแก้ไขค้างในหน้านี้"}</span>${button(hasFile || modeDemo ? "close-file" : "open", hasFile || modeDemo ? "ปิดไฟล์ / เปลี่ยนไฟล์" : "เปิดไฟล์ Excel", { icon: "folder", className: "sidebar-button", disabled: state.busy })}<p class="sidebar-disclaimer">ทำงานออฟไลน์ · OneDrive ซิงก์แยกจากแอป</p></div></aside><div class="app-workspace"><header class="workspace-topbar"><div class="workspace-breadcrumb"><span>CIBX Accounting</span><span aria-hidden="true">/</span><strong>${e(views[view])}</strong></div><div class="topbar-status">${modeDemo ? badge("ข้อมูลสมมติ", "gold") : badge("ไฟล์ในเครื่อง", "subtle")}${state.busy ? '<span class="busy-status" role="status"><i aria-hidden="true"></i>กำลังดำเนินการ…</span>' : ""}</div></header><main id="main" class="main-content" tabindex="-1" aria-busy="${Boolean(state.busy)}">${messageHtml(state)}<div class="page-heading"><div><p class="eyebrow">${view === "dashboard" ? "สรุปบัญชีทีม" : "CIBX Accounting"}</p><h1>${e(views[view])}</h1><p>${view === "guide" ? "วิธีทำงานกับ Excel และส่งต่องานในทีม" : `${e(dateText(state.filter?.start))} — ${e(dateText(state.filter?.end))} · บาท (THB)`}</p></div><div class="page-heading-actions">${headlineAction}</div></div>${view !== "guide" ? `<div class="file-workbar"><label for="actor">ผู้บันทึก <span>(กรอกเอง)</span><input id="actor" type="text" value="${e(state.actor || "")}" placeholder="ชื่อที่แสดงในประวัติ" maxlength="100" autocomplete="off"${disabled(state.busy)}></label><div class="save-state ${state.dirty ? "is-dirty" : ""}">${icon(state.dirty ? "edit" : "check")}<div><strong>${state.dirty ? "ยังมีข้อมูลรอบันทึก" : "ไม่มีการแก้ไขค้าง"}</strong><small>${state.dirty ? "แบบฟอร์มบันทึกในหน้านี้แล้ว แต่ยังไม่ลง Excel" : "สถานะนี้ไม่ยืนยันการซิงก์ OneDrive"}</small></div></div><div class="file-actions">${state.dirty ? button("copy-draft", "สำเนาร่าง", { icon: "download", className: "quiet", disabled: state.busy, title: "ดาวน์โหลดร่างเป็น Excel แยก เพื่อเก็บข้อมูลระหว่างตรวจปัญหาไฟล์" }) : ""}${button("reload", "อ่านไฟล์ใหม่", { icon: "reload", className: "quiet", disabled: state.busy || !hasFile })}${button("save", "บันทึกลง Excel", { icon: "save", className: "save-button", disabled: state.busy || !hasFile || !state.dirty })}</div></div>` : ""}${["dashboard", "transactions", "wallets"].includes(view) ? filterForm(state) : ""}${viewHtml}${["dashboard", "transactions"].includes(view) ? `<div class="report-export"><div>${icon("download")}<span>ส่งออกรายงานตามช่วงเวลาและกระเป๋าที่เลือก<small>การดาวน์โหลดรายงานไม่แทนการบันทึกข้อมูลหลัก</small></span></div><div class="export-buttons">${button("export-excel", "ส่งออก Excel", { icon: "download", disabled: state.busy || Boolean(state.summaryError) })}${button("export-pdf", "พิมพ์ / บันทึก PDF", { icon: "print", disabled: state.busy || Boolean(state.summaryError) })}</div></div>` : ""}<footer class="workspace-footer"><span>CIBX Accounting · Mirai</span><span>ไฟล์ในเครื่อง · ไม่มีระบบล็อกผู้แก้ไขร่วม · กรุณาส่งต่องานทีละคน</span></footer></main></div></div>`;
+    .join("");
+  return `<aside class="sidebar"><div class="brand">
+    <svg viewBox="0 0 46 48" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-width="3.4"><path stroke="#efc46d" d="M41 13 23 3 5 13v22l18 10 18-10"/><path stroke="#fff" d="m34 17-11-6-11 6v14l11 6 11-6"/><path stroke="#efc46d" d="m21 22 7 4 14-11M21 28l7 4 14-11"/></svg>
+    <span>CIBX<small>ACCOUNTING</small></span></div>
+    <div class="side-heading">เมนูหลัก</div><nav aria-label="เมนูหลัก">${nav}</nav>
+    <div class="side-bottom">${icon("shield")}<div><b>ทำงานออฟไลน์</b><small>แก้ไขไฟล์ทีละคน</small></div></div>
+    <div class="version"><span>MIRAI</span><i></i>THB</div></aside>`;
+}
+export function renderApp(state) {
+  const view = Object.hasOwn(views, state.view) ? state.view : "dashboard";
+  const report = ["dashboard", "transactions"].includes(view);
+  const content = {
+    guide: guideView,
+    transactions: transactionsView,
+    wallets: walletsView,
+    categories: categoriesView,
+    history: historyView,
+    dashboard,
+  }[view];
+  return `<a class="skip-link" href="#main">ข้ามไปเนื้อหาหลัก</a><div class="app-layout">
+    ${sidebar(view)}
+    <div class="app-workspace">${fileTools(state)}<main id="main" tabindex="-1" aria-busy="${Boolean(state.busy)}">
+      ${messageHtml(state)}
+      <div class="page-head"><h1>${e(views[view])}</h1><div class="page-actions">
+      ${report || view === "wallets" ? filterForm(state) : ""}
+      ${report ? exportActions(state) + button("add-transaction", "เพิ่มรายการ", { className: "primary", icon: "plus", disabled: state.busy || !state.ledger.wallets.some((w) => !w.archived) }) : ""}
+      </div></div>
+      ${content(state)}
+      <footer class="workspace-footer"><strong>CIBX Accounting · Mirai</strong><span>ยอดเงินเป็นบาท · รอให้ OneDrive ซิงก์เสร็จก่อนส่งต่องาน</span></footer>
+    </main></div></div>`;
 }
 
 function dialogShell(title, subtitle, contents) {
@@ -466,7 +694,7 @@ export function renderDialog(kind, ledger, record = null) {
     const locked = editing && isLocked(ledger, data);
     const type = data.type || "expense";
     const walletOptions = (current = "") =>
-      `<option value="">เลือกกระเป๋า</option>${ledger.wallets
+      `<option value="">เลือกบัญชี</option>${ledger.wallets
         .filter((wallet) => !wallet.archived || wallet.id === current)
         .map(
           (wallet) =>
@@ -478,7 +706,7 @@ export function renderDialog(kind, ledger, record = null) {
     );
     return dialogShell(
       editing ? "แก้ไขรายการ" : "เพิ่มรายการใหม่",
-      "กรอกวันที่ กระเป๋า และจำนวนเงินบาท",
+      "กรอกวันที่ บัญชี และจำนวนเงินบาท",
       `<form id="transaction-form"><input type="hidden" name="id" value="${e(data.id || "")}">${locked ? '<div class="inline-note warning">รายการกลับและต้นฉบับที่กลับแล้วแก้ไขไม่ได้ ประวัติและผลทางการเงินยังคงอยู่</div>' : ""}<fieldset class="form-grid"${disabled(locked)}><legend class="sr-only">ข้อมูลรายการ</legend><label for="transaction-type">ประเภทรายการ<select id="transaction-type" name="type">${Object.entries(
         types,
       )
@@ -488,7 +716,7 @@ export function renderDialog(kind, ledger, record = null) {
         )
         .join(
           "",
-        )}</select></label><label for="transaction-date">วันที่รายการ<input id="transaction-date" name="date" type="date" value="${e(data.date || today())}" required><small>ตัวเลือกวันที่อาจแสดง ค.ศ. ตามเบราว์เซอร์</small></label><label class="form-full amount-field" for="transaction-amount">จำนวนเงิน · บาท<input id="transaction-amount" name="amount" type="text" inputmode="decimal" value="${editing ? e(amountInput(data.amountSatang)) : ""}" placeholder="0.00" autocomplete="off" required></label><label for="transaction-wallet">กระเป๋าต้นทาง / กระเป๋าที่รับ–จ่าย<select id="transaction-wallet" name="walletId" required>${walletOptions(data.walletId)}</select></label><label for="transaction-to-wallet" data-field-group="transfer">กระเป๋าปลายทาง · ใช้เมื่อโอน<select id="transaction-to-wallet" name="toWalletId">${walletOptions(data.toWalletId)}</select></label><label class="form-full" for="transaction-category" data-field-group="category">หมวดหมู่ · ใช้กับรายรับ–รายจ่าย<select id="transaction-category" name="categoryId"><option value="">เลือกหมวด / โอนเงินไม่ใช้หมวด</option>${[
+        )}</select></label><label for="transaction-date">วันที่รายการ<input id="transaction-date" name="date" type="date" value="${e(data.date || today())}" required><small>ตัวเลือกวันที่อาจแสดง ค.ศ. ตามเบราว์เซอร์</small></label><label class="form-full amount-field" for="transaction-amount">จำนวนเงิน · บาท<input id="transaction-amount" name="amount" type="text" inputmode="decimal" value="${editing ? e(amountInput(data.amountSatang)) : ""}" placeholder="0.00" autocomplete="off" required></label><label for="transaction-wallet">บัญชีต้นทาง / บัญชีที่รับ–จ่าย<select id="transaction-wallet" name="walletId" required>${walletOptions(data.walletId)}</select></label><label for="transaction-to-wallet" data-field-group="transfer">บัญชีปลายทาง · ใช้เมื่อโอน<select id="transaction-to-wallet" name="toWalletId">${walletOptions(data.toWalletId)}</select></label><label class="form-full" for="transaction-category" data-field-group="category">หมวดหมู่ · ใช้กับรายรับ–รายจ่าย<select id="transaction-category" name="categoryId"><option value="">เลือกหมวด / โอนเงินไม่ใช้หมวด</option>${[
         "income",
         "expense",
       ]
@@ -504,14 +732,14 @@ export function renderDialog(kind, ledger, record = null) {
         )
         .join(
           "",
-        )}</select></label><label class="form-full" for="transaction-description">รายละเอียด<input id="transaction-description" name="description" maxlength="1000" value="${e(data.description || "")}" placeholder="เช่น ค่าใช้จ่ายสำหรับงานของทีม"></label><label class="form-full" for="transaction-reference">เลขอ้างอิง <span class="optional">ไม่บังคับ</span><input id="transaction-reference" name="reference" maxlength="200" value="${e(data.reference || "")}"></label>${editing ? `<label class="form-full" for="transaction-reason">เหตุผลที่แก้ไข<input id="transaction-reason" name="reason" maxlength="1000" required placeholder="ระบุเหตุผลสำหรับประวัติ"></label>` : '<input type="hidden" name="reason" value="">'}</fieldset><p class="helper form-note">การโอนต้องเลือกสองกระเป๋าต่างกัน และไม่นับเป็นรายรับหรือรายจ่าย</p>${dialogFooter("บันทึกในหน้านี้", locked)}</form>`,
+        )}</select></label><label class="form-full" for="transaction-description">รายละเอียด<input id="transaction-description" name="description" maxlength="1000" value="${e(data.description || "")}" placeholder="เช่น ค่าใช้จ่ายสำหรับงานของทีม"></label><label class="form-full" for="transaction-reference">เลขอ้างอิง <span class="optional">ไม่บังคับ</span><input id="transaction-reference" name="reference" maxlength="200" value="${e(data.reference || "")}"></label>${editing ? `<label class="form-full" for="transaction-reason">เหตุผลที่แก้ไข<input id="transaction-reason" name="reason" maxlength="1000" required placeholder="ระบุเหตุผลสำหรับประวัติ"></label>` : '<input type="hidden" name="reason" value="">'}</fieldset><p class="helper form-note">การโอนต้องเลือกสองบัญชีต่างกัน และไม่นับเป็นรายรับหรือรายจ่าย</p>${dialogFooter("บันทึกในหน้านี้", locked)}</form>`,
     );
   }
   if (kind === "wallet")
     return dialogShell(
-      editing ? "แก้ไขกระเป๋าเงิน" : "เพิ่มกระเป๋าเงิน",
-      "หนึ่งกระเป๋าต่อหนึ่งกองทุน · เงินบาท (THB)",
-      `<form id="wallet-form"><input type="hidden" name="id" value="${e(data.id || "")}"><div class="form-grid"><label class="form-full" for="wallet-name">ชื่อกระเป๋า<input id="wallet-name" name="name" value="${e(data.name || "")}" maxlength="100" required placeholder="ตั้งชื่อให้ทีมจำได้"></label><label for="wallet-opening">ยอดเริ่มต้น · บาท<input id="wallet-opening" name="opening" type="text" inputmode="decimal" value="${e(amountInput(data.openingSatang))}" required></label><label for="wallet-opening-date">วันที่เริ่มนับยอด<input id="wallet-opening-date" name="openingDate" type="date" value="${e(data.openingDate || today())}" required></label></div><div class="inline-note">${icon("guide")}<p>ยอดเริ่มต้นคือยอดก่อนรายการในวันเริ่มนับ หากยังมีประวัติก่อนหน้านี้ ต้องทบทวนวันและยอดเริ่มต้นให้ครบก่อนใช้งาน</p></div>${dialogFooter()}</form>`,
+      editing ? "แก้ไขบัญชี" : "เพิ่มบัญชี",
+      "หนึ่งบัญชีต่อหนึ่งกองทุน · เงินบาท (THB)",
+      `<form id="wallet-form"><input type="hidden" name="id" value="${e(data.id || "")}"><div class="form-grid"><label class="form-full" for="wallet-name">ชื่อบัญชี<input id="wallet-name" name="name" value="${e(data.name || "")}" maxlength="100" required placeholder="ตั้งชื่อให้ทีมจำได้"></label><label for="wallet-opening">ยอดเริ่มต้น · บาท<input id="wallet-opening" name="opening" type="text" inputmode="decimal" value="${e(amountInput(data.openingSatang))}" required></label><label for="wallet-opening-date">วันที่เริ่มนับยอด<input id="wallet-opening-date" name="openingDate" type="date" value="${e(data.openingDate || today())}" required></label></div><div class="inline-note">${icon("guide")}<p>ยอดเริ่มต้นคือยอดก่อนรายการในวันเริ่มนับ หากยังมีประวัติก่อนหน้านี้ ต้องทบทวนวันและยอดเริ่มต้นให้ครบก่อนใช้งาน</p></div>${dialogFooter()}</form>`,
     );
   if (kind === "category")
     return dialogShell(

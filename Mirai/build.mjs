@@ -42,7 +42,7 @@ const licenseNotice = notices
   .join("\n\n")
   .replace(/-->/g, "-- >")
   .replace(/<!--/g, "< !--");
-const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>CIBX Accounting · Mirai</title><style>${css}</style></head><body><a class="skip-link" href="#main">ข้ามไปเนื้อหา</a><div id="app"></div><dialog id="editor"></dialog><div id="print-report"></div><noscript>กรุณาเปิด JavaScript เพื่อใช้งาน CIBX Accounting</noscript><script>${script}</script><!-- Third-party notices\n${licenseNotice}\n--></body></html>`;
+const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>CIBX Accounting · Mirai</title><style>${css}</style></head><body><div id="app"></div><dialog id="editor"></dialog><div id="print-report"></div><noscript>กรุณาเปิด JavaScript เพื่อใช้งาน CIBX Accounting</noscript><script>${script}</script><!-- Third-party notices\n${licenseNotice}\n--></body></html>`;
 await mkdir("dist", { recursive: true });
 await writeFile("dist/CIBX Accounting.html", html);
 console.log(
