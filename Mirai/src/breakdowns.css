@@ -1,0 +1,433 @@
+/* Category views can occupy the full dashboard or an individual column. */
+.bd-panel {
+  container-type: inline-size;
+  --bd-side: 22px;
+  --bd-bg: var(--surface);
+  --bd-tip: #0b2546;
+  --bd-rule: #dce5f2;
+  --bd-line: #a1b2ca;
+}
+:root[data-theme="dark"] .bd-panel {
+  --bd-rule: #40516a;
+  --bd-line: #7486a1;
+  --bd-bg: var(--surface);
+  --bd-tip: #101b30;
+}
+.bd-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bd-panel .panel-top {
+  padding-inline: var(--bd-side);
+}
+.bd-sub,
+.bd-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 0 var(--bd-side);
+}
+.bd-note {
+  padding-block: 14px 20px;
+  line-height: 1.75;
+}
+.bd-panel .bd-pie-layout {
+  padding: 14px var(--bd-side) 22px;
+  display: grid;
+  gap: 4%;
+  grid-template-columns: minmax(0, 36fr) minmax(0, 60fr);
+  align-items: center;
+}
+.bd-figure {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.bd-figure p {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.bd-figure strong {
+  font-size: 18px;
+  font-weight: 600;
+  margin-inline: 5px;
+  color: var(--ink);
+}
+.bd-pie {
+  width: min(245px, 100%);
+  aspect-ratio: 1;
+  display: block;
+}
+.bd-pie g {
+  cursor: pointer;
+  stroke: var(--bd-bg);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  transform-origin: 125px 125px;
+  transition: transform var(--motion);
+}
+.bd-pie g:hover {
+  transform: scale(1.024);
+}
+.bd-pie text,
+.bd-slice span {
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--number);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.bd-legend {
+  min-width: 0;
+  max-height: 348px;
+  overflow: auto;
+  padding: 3px;
+}
+.bd-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+  background: var(--slice);
+}
+.bd-line,
+.bd-stack-key button,
+.bd-time,
+.bd-values button {
+  border: none;
+  color: var(--ink);
+  background: none;
+  min-height: 44px;
+  transition: background var(--motion);
+}
+.bd-line {
+  text-align: left;
+  width: 100%;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(58px, 14%);
+  gap: 12px;
+  padding: 13px 8px;
+  font-size: 14px;
+}
+.bd-line > span:first-child,
+.bd-stack-key button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bd-line > span:first-child span,
+.bd-stack-key span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bd-line > span:last-child {
+  color: var(--muted);
+  text-align: right;
+  font-size: 13px;
+}
+.bd-line + .bd-line {
+  border-top: 1px solid var(--border);
+}
+.bd-line b {
+  font-weight: 600;
+}
+.bd-line:hover,
+.bd-stack-key button:hover,
+.bd-values button:hover,
+.bd-time:hover {
+  background: var(--surface-soft);
+}
+.bd-scroll {
+  overflow: auto;
+  padding: 27px 18px 53px 85px;
+  outline-offset: -3px;
+}
+.bd-grid {
+  width: 100%;
+  min-width: calc(var(--columns) * 74px);
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  height: 222px;
+  position: relative;
+  isolation: isolate;
+}
+.bd-rule {
+  position: absolute;
+  width: 100%;
+  border-top: 1px dashed var(--bd-rule);
+  pointer-events: none;
+}
+.bd-zero {
+  border-top: 1px solid var(--bd-line);
+}
+.bd-rule span {
+  position: absolute;
+  right: calc(100% + 12px);
+  transform: translateY(-50%);
+  font-family: var(--number);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.bd-column {
+  position: relative;
+  width: min(74%, 68px);
+  height: 100%;
+  margin: auto;
+}
+.bd-slice {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  min-height: 0;
+  background: var(--slice);
+  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 40%);
+  display: grid;
+  place-items: center;
+}
+.bd-slice:hover,
+.bd-slice:focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.bd-slice span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.bd-tip {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  top: 8px;
+  z-index: 5;
+  transform: translateX(-50%);
+  padding: 10px 14px;
+  width: 190px;
+  max-height: 195px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: #fff;
+  background: var(--bd-tip);
+  box-shadow: 0 6px 16px #0b254329;
+  border: 1px solid #91a8c845;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.bd-tip b {
+  display: block;
+  margin-top: 3px;
+  color: #f9dd99;
+  font-variant-numeric: tabular-nums;
+}
+.bd-first .bd-tip {
+  left: 0;
+  transform: none;
+}
+.bd-last .bd-tip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.bd-slice:hover + .bd-tip,
+.bd-slice:focus-visible + .bd-tip {
+  display: block;
+}
+.bd-time {
+  position: absolute;
+  bottom: -46px;
+  width: max-content;
+  min-width: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.2;
+  border-radius: 8px;
+}
+.bd-negative {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 4px,
+    var(--bd-rule) 4px 5px
+  );
+  display: grid;
+  place-content: center;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.bd-stack-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 11px;
+  padding: 0 var(--bd-side) 12px;
+}
+.bd-stack-key button {
+  text-align: left;
+  font-size: 13px;
+  padding: 6px;
+  gap: 8px;
+  border-radius: 7px;
+  max-width: 100%;
+}
+.bd-values {
+  border-top: 1px solid var(--border);
+  margin: 0 var(--bd-side);
+}
+.bd-values summary {
+  padding: 14px 2px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.bd-values .table-scroll {
+  margin-bottom: var(--bd-side);
+  max-height: 400px;
+  scroll-padding-left: 180px;
+}
+.bd-values table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.bd-values th,
+.bd-values td {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.bd-values th:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--bd-bg);
+  z-index: 1;
+  min-width: 140px;
+  max-width: 180px;
+  overflow-wrap: anywhere;
+}
+.bd-values thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-soft);
+  z-index: 2;
+}
+.bd-values thead th:first-child {
+  background: var(--surface-soft);
+  z-index: 3;
+}
+.bd-values .bd-dot {
+  margin-right: 6px;
+}
+.bd-values tbody td {
+  padding-block: 3px;
+}
+.bd-values tbody td > * {
+  text-align: right;
+  border-radius: 6px;
+  display: block;
+  padding: 4px 0;
+  min-width: 70px;
+  width: 100%;
+}
+.bd-values td b {
+  font-weight: 500;
+}
+.bd-values td small {
+  color: var(--muted);
+  font-size: 12px;
+  display: block;
+}
+.bd-values tfoot td {
+  font-weight: 600;
+}
+@container (max-width: 620px) {
+  .bd-panel .bd-pie-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px 14px 16px;
+  }
+  .bd-controls {
+    width: 100%;
+    gap: 6px;
+  }
+  .bd-controls .segment {
+    flex: 1;
+  }
+  .bd-controls .segment button {
+    flex: 1;
+    padding-inline: 7px;
+    white-space: nowrap;
+  }
+  .bd-pie {
+    width: min(215px, 100%);
+  }
+  .bd-panel .panel-top,
+  .bd-sub,
+  .bd-stack-key {
+    padding-inline: 14px;
+  }
+  .bd-line {
+    padding: 11px 4px;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .bd-line > span:first-child {
+    gap: 6px;
+  }
+  .bd-values {
+    margin-inline: 14px;
+  }
+  .bd-scroll {
+    padding-inline: 76px 14px;
+  }
+  .bd-grid {
+    height: 207px;
+  }
+  .bd-tip {
+    width: 150px;
+  }
+  .bd-values th:first-child {
+    min-width: 100px;
+    max-width: 125px;
+  }
+  .bd-values .table-scroll {
+    scroll-padding-left: 125px;
+  }
+}
+@container (max-width: 410px) {
+  .bd-controls .segment button {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+  .bd-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .bd-line > span:last-child {
+    grid-column: 2;
+    font-size: 12px;
+  }
+  .bd-line > span:first-child {
+    grid-row: span 2;
+  }
+  .bd-line {
+    row-gap: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bd-pie g {
+    transition: none;
+  }
+}
