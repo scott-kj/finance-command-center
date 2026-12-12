@@ -42,3 +42,8 @@ Applied and verified on 9 December 2026: the scoped overrides are installed and 
 Regenerate the lockfile without changing ExcelJS, inspect `npm ls` for every overridden copy and removal of the old unzipper/fstream/rimraf chain, then run `npm audit --omit=dev`, the full test suite, offline build and workbook round-trip smoke. Retain the actual audit output and report any remaining entries. Recheck the browser bundle/source-map finding when ExcelJS or build resolution changes. Compatibility of `archiver-utils` should also be checked with a small `file.expand`/`glob.sync` call; no untrusted filesystem expansion or archive extraction is part of Mirai's workflow.
 
 This review covers the listed advisories and current call paths. It does not prove absence of other vulnerabilities, memory exhaustion from every possible malformed workbook, or future dependency regressions.
+
+
+## Executive report and typography · 12 December 2026
+
+The build embeds the Thai and Latin WOFF2 files from `@fontsource/prompt` 5.3.1 (SIL Open Font License). The client uses `pdf-lib` 1.17.1 (MIT) for A4 image pages and the existing JSZip dependency to package multiple PNGs. These changes postdate the review above. The single HTML build includes third-party license notices and makes no external font requests.

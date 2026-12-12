@@ -1,3 +1,5 @@
+import { groupOf, iconOf, ICON_LABELS } from "./category-groups.js";
+
 const MAX = Number.MAX_SAFE_INTEGER;
 const TYPES = new Set(["income", "expense", "transfer"]);
 const UUID = () => globalThis.crypto.randomUUID();
@@ -155,42 +157,58 @@ export function validateLedger(ledger) {
     fail("รุ่นแก้ไขสมุดบัญชีไม่ถูกต้อง");
   for (const key of ["wallets", "categories", "transactions", "changes"])
     if (!Array.isArray(ledger[key])) fail(`ข้อมูล ${key} ต้องเป็นรายการแถว`);
-  const wallets = unique(ledger.wallets, "กระเป๋า");
+  const wallets = unique(ledger.wallets, "บัญชี");
   const categories = unique(ledger.categories, "หมวดหมู่");
   const transactions = unique(ledger.transactions, "รายการ");
   unique(ledger.changes, "ประวัติ");
   const names = new Set();
   for (const wallet of ledger.wallets) {
-    text(wallet.name, "ชื่อกระเป๋า", 100);
+    text(wallet.name, "ชื่อบัญชี", 100);
     const key = nameKey(wallet.name);
-    if (names.has(key)) fail("ชื่อกระเป๋าซ้ำ");
+    if (names.has(key)) fail("มีบัญชีชื่อนี้แล้ว");
     names.add(key);
     date(wallet.openingDate, "วันที่ยอดตั้งต้น");
     integer(wallet.openingSatang, "ยอดตั้งต้น");
     if (typeof wallet.archived !== "boolean")
-      fail("สถานะกระเป๋าต้องเป็น true หรือ false");
+      fail("กรุณาระบุสถานะบัญชีให้ถูกต้อง");
   }
   names.clear();
+  const groups = new Map();
   for (const category of ledger.categories) {
     text(category.name, "ชื่อหมวดหมู่", 100);
     if (!["income", "expense"].includes(category.type))
       fail("ประเภทหมวดหมู่ต้องเป็นรายรับหรือรายจ่าย");
+    if (own(category, "group")) text(category.group, "ชื่อหมวดหลัก", 100);
+    if (
+      own(category, "icon") &&
+      (typeof category.icon !== "string" || !own(ICON_LABELS, category.icon))
+    )
+      fail("กรุณาเลือกไอคอนจากรายการ");
+    const group = groupOf(category);
+    const groupKey = `${category.type}:${nameKey(group)}`;
+    if (groups.has(groupKey) && groups.get(groupKey) !== group)
+      fail(
+        `ชื่อหมวดหลักสะกดต่างกัน กรุณาใช้ “${groups.get(groupKey)}” ให้ตรงกัน`,
+      );
+    groups.set(groupKey, group);
     const key = `${category.type}:${nameKey(category.name)}`;
-    if (names.has(key)) fail("ชื่อหมวดหมู่ประเภทเดียวกันซ้ำ");
+    if (names.has(key)) fail("มีหมวดย่อยชื่อนี้ในรายการประเภทเดียวกันแล้ว");
     names.add(key);
     if (typeof category.archived !== "boolean")
-      fail("สถานะหมวดหมู่ต้องเป็น true หรือ false");
+      fail("กรุณาระบุสถานะหมวดย่อยให้ถูกต้อง");
   }
   const reversals = new Set();
   for (const transaction of ledger.transactions) {
     date(transaction.date, "วันที่รายการ");
     if (!TYPES.has(transaction.type)) fail("ประเภทรายการไม่ถูกต้อง");
     integer(transaction.amountSatang, "จำนวนเงินรายการ", true);
-    id(transaction.walletId, "รหัสกระเป๋า");
+    id(transaction.walletId, "รหัสบัญชี");
     const wallet = wallets.get(transaction.walletId);
-    if (!wallet) fail("รายการอ้างถึงกระเป๋าที่ไม่มีอยู่");
+    if (!wallet) fail("ไม่พบบัญชีที่ระบุ กรุณาตรวจสอบรหัสในชีตกองเงิน");
     if (transaction.date < wallet.openingDate)
-      fail("รายการอยู่ก่อนวันที่ยอดตั้งต้นของกระเป๋า ต้องทบทวนฐานประวัติก่อน");
+      fail(
+        "วันที่ทำรายการอยู่ก่อนวันที่ยอดตั้งต้นของบัญชีมีผล กรุณาตรวจสอบยอดยกมาและวันที่อีกครั้ง",
+      );
     for (const field of ["toWalletId", "categoryId", "reversalOf"])
       text(transaction[field], field, 100, true);
     text(transaction.description, "รายละเอียดรายการ", 1000);
@@ -208,14 +226,14 @@ export function validateLedger(ledger) {
     if (transaction.type === "transfer") {
       const target = wallets.get(transaction.toWalletId);
       if (!target || target.id === wallet.id)
-        fail("การโอนต้องระบุกระเป๋าปลายทางที่ต่างจากต้นทาง");
+        fail("กรุณาเลือกบัญชีปลายทางที่ต่างจากบัญชีต้นทาง");
       if (transaction.date < target.openingDate)
-        fail("รายการโอนอยู่ก่อนวันที่ยอดตั้งต้นของกระเป๋าปลายทาง");
+        fail("วันที่โอนอยู่ก่อนวันที่ยอดตั้งต้นของบัญชีปลายทางมีผล");
       if (transaction.categoryId !== "")
         fail("การโอนต้องไม่มีหมวดหมู่รายรับหรือรายจ่าย");
     } else {
       if (transaction.toWalletId !== "")
-        fail("รายรับหรือรายจ่ายต้องไม่มีกระเป๋าปลายทาง");
+        fail("กรุณาเว้นช่องบัญชีปลายทางสำหรับรายรับและรายจ่าย");
       const category = categories.get(transaction.categoryId);
       if (!category || category.type !== transaction.type)
         fail("หมวดหมู่ไม่ตรงกับประเภทรายการหรือไม่มีอยู่");
@@ -223,7 +241,7 @@ export function validateLedger(ledger) {
     if (transaction.reversalOf) {
       const original = transactions.get(transaction.reversalOf);
       if (!original || original.id === transaction.id || original.reversalOf)
-        fail("รายการกลับรายการต้องอ้างถึงรายการต้นฉบับที่ยังไม่ใช่รายการกลับ");
+        fail("กรุณาอ้างอิงรายการเดิมที่ยังไม่ได้ยกเลิก");
       if (reversals.has(original.id))
         fail("รายการต้นฉบับถูกกลับรายการมากกว่าหนึ่งครั้ง");
       reversals.add(original.id);
@@ -277,7 +295,7 @@ export function validateLedger(ledger) {
     for (const [walletId, delta] of movements(transaction))
       balances.set(
         walletId,
-        add(balances.get(walletId), delta, "ยอดคงเหลือกระเป๋า"),
+        add(balances.get(walletId), delta, "ยอดคงเหลือในบัญชี"),
       );
     if (transaction.type === "transfer")
       transfers = add(
@@ -316,7 +334,7 @@ function begin(ledger, actor) {
     at: new Date().toISOString(),
   };
 }
-function finish(context, action, entityId, before, after, reason = "") {
+function recordChange(context, action, entityId, before, after, reason = "") {
   context.next.revision = add(context.next.revision, 1, "รุ่นแก้ไข");
   context.next.changes.push({
     id: UUID(),
@@ -328,6 +346,9 @@ function finish(context, action, entityId, before, after, reason = "") {
     after: clone(after),
     reason,
   });
+}
+function finish(context, action, entityId, before, after, reason = "") {
+  recordChange(context, action, entityId, before, after, reason);
   validateLedger(context.next);
   return context.next;
 }
@@ -367,7 +388,7 @@ function activeTargets(ledger, input) {
     ...(input.type === "transfer" ? [input.toWalletId] : []),
   ]) {
     if (ledger.wallets.find((wallet) => wallet.id === id)?.archived)
-      fail("กระเป๋าที่เก็บถาวรไม่รับรายการใหม่หรือรายการแก้ไข");
+      fail("ไม่สามารถเพิ่มหรือแก้ไขรายการในบัญชีที่เก็บถาวรได้");
   }
   if (
     ledger.categories.find((category) => category.id === input.categoryId)
@@ -476,10 +497,10 @@ export function saveWallet(ledger, input, actor) {
   const existing = input.id
     ? ledger.wallets.find((row) => row.id === input.id)
     : undefined;
-  if (input.id && !existing) fail("ไม่พบกระเป๋าที่ต้องการแก้ไข");
+  if (input.id && !existing) fail("ไม่พบบัญชีที่ต้องการแก้ไข");
   const wallet = {
     id: existing?.id ?? UUID(),
-    name: text(input.name ?? existing?.name, "ชื่อกระเป๋า", 100),
+    name: text(input.name ?? existing?.name, "ชื่อบัญชี", 100),
     openingDate: input.openingDate ?? existing?.openingDate,
     openingSatang: input.openingSatang ?? existing?.openingSatang ?? 0,
     archived: input.archived ?? existing?.archived ?? false,
@@ -511,6 +532,16 @@ export function saveCategory(ledger, input, actor) {
     type: input.type ?? existing?.type,
     archived: input.archived ?? existing?.archived ?? false,
   };
+  // Pin the displayed metadata when editing a legacy leaf. Renaming the leaf
+  // alone must not silently move all of its history into another group.
+  const sameType = existing && existing.type === category.type;
+  if (own(input, "group"))
+    category.group = text(input.group, "ชื่อหมวดหลัก", 100);
+  else if (sameType) category.group = groupOf(existing);
+  if (own(input, "icon")) {
+    category.icon = text(input.icon, "ไอคอน", 32);
+    if (!own(ICON_LABELS, category.icon)) fail("กรุณาเลือกไอคอนจากรายการ");
+  } else if (sameType) category.icon = iconOf(existing);
   if (existing)
     context.next.categories[
       context.next.categories.findIndex((row) => row.id === existing.id)
@@ -525,6 +556,38 @@ export function saveCategory(ledger, input, actor) {
   );
 }
 
+/** Rename one type's complete group, including archived members, atomically. */
+export function renameGroup(ledger, type, oldGroup, newGroup, actor) {
+  const context = begin(ledger, actor);
+  if (!["income", "expense"].includes(type)) fail("เลือกหมวดรายรับหรือรายจ่าย");
+  const previous = text(oldGroup, "ชื่อหมวดหลักเดิม", 100);
+  const next = text(newGroup, "ชื่อหมวดหลักใหม่", 100);
+  if (previous === next) fail("ชื่อหมวดหลักใหม่ตรงกับชื่อเดิม");
+  const rows = context.next.categories.filter((row) => row.type === type);
+  const members = rows.filter((row) => groupOf(row) === previous);
+  if (!members.length) fail("ไม่พบหมวดหลักที่ต้องการเปลี่ยนชื่อ");
+  if (
+    rows.some(
+      (row) =>
+        groupOf(row) !== previous && nameKey(groupOf(row)) === nameKey(next),
+    )
+  )
+    fail("มีหมวดหลักชื่อนี้แล้ว กรุณาใช้ชื่ออื่น");
+  for (const row of members) {
+    const before = { ...row };
+    row.group = next;
+    recordChange(
+      context,
+      "category.edit",
+      row.id,
+      before,
+      row,
+      `เปลี่ยนชื่อหมวดหลักจาก “${previous}” เป็น “${next}”`,
+    );
+  }
+  return validateLedger(context.next);
+}
+
 export function summarize(ledger, filter) {
   validateLedger(ledger);
   requireInput(filter);
@@ -532,7 +595,7 @@ export function summarize(ledger, filter) {
   const end = date(filter.end, "วันสิ้นสุด");
   if (start > end) fail("วันเริ่มต้นต้องไม่หลังวันสิ้นสุด");
   if (filter.walletIds !== undefined && !Array.isArray(filter.walletIds))
-    fail("กระเป๋าที่เลือกต้องเป็นรายการรหัส");
+    fail("กรุณาเลือกรหัสบัญชีจากรายการ");
   const selected = new Set(
     filter.walletIds?.length
       ? filter.walletIds
@@ -540,13 +603,13 @@ export function summarize(ledger, filter) {
   );
   for (const walletId of selected)
     if (!ledger.wallets.some((wallet) => wallet.id === walletId))
-      fail("ไม่พบกระเป๋าที่เลือก");
+      fail("ไม่พบบัญชีที่เลือก");
   const wallets = ledger.wallets
     .filter((wallet) => selected.has(wallet.id))
     .map((wallet) => {
       if (start < wallet.openingDate)
         fail(
-          `ช่วงรายงานเริ่มก่อนฐานประวัติของกระเป๋า ${wallet.name} (${wallet.openingDate}) กรุณาเลือกช่วงที่รองรับหรือทบทวนยอดตั้งต้น`,
+          `ช่วงรายงานเริ่มก่อนฐานประวัติของบัญชี ${wallet.name} กรุณาเลือกวันเริ่มต้นตั้งแต่ ${wallet.openingDate} หรือทบทวนยอดยกมา`,
         );
       return {
         id: wallet.id,
@@ -641,6 +704,8 @@ export function summarize(ledger, filter) {
       id: category.id,
       name: category.name,
       type: category.type,
+      group: groupOf(category),
+      icon: iconOf(category),
       amount: categoryTotals.get(category.id),
     }));
   return summary;

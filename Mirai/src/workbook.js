@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
+import { groupOf, ICON_LABELS } from "./category-groups.js";
 import {
   emptyLedger,
   parseMoney,
@@ -13,6 +14,15 @@ const MAX_CELL = 32000;
 // Excel preserves at most 15 significant decimal digits. Keep cents within that bound.
 const MAX_EXCEL_SATANG = 999999999999999;
 const TYPES = { income: "รับ", expense: "จ่าย", transfer: "โอน" };
+const ICON_KEYS = new Map(
+  Object.entries(ICON_LABELS).map(([key, label]) => [label, key]),
+);
+const FLAT_CATEGORY_COLUMNS = [
+  ["id", "รหัสหมวด", "text"],
+  ["name", "ชื่อหมวด", "text"],
+  ["type", "ประเภท", "type"],
+  ["archived", "สถานะ", "archived"],
+];
 const SCHEMAS = [
   {
     key: "wallets",
@@ -31,10 +41,9 @@ const SCHEMAS = [
     sheet: "หมวด",
     table: "MiraiCategories",
     columns: [
-      ["id", "รหัสหมวด", "text"],
-      ["name", "ชื่อหมวด", "text"],
-      ["type", "ประเภท", "type"],
-      ["archived", "สถานะ", "archived"],
+      ...FLAT_CATEGORY_COLUMNS,
+      ["group", "หมวดหลัก", "text"],
+      ["icon", "ไอคอน", "icon"],
     ],
   },
   {
@@ -77,7 +86,8 @@ const SCHEMAS = [
     ],
   },
 ];
-const GUIDE = [
+// The original read-only guide must remain recognizable verbatim.
+const LEGACY_GUIDE = [
   ["CIBX Accounting — Mirai", "ไฟล์บัญชีระบบ schema 1"],
   [
     "การทำงานร่วมกัน",
@@ -131,6 +141,69 @@ const GUIDE = [
   [
     "ไฟล์อื่น",
     "ไฟล์รายงานและไฟล์ประวัติต้นทางไม่ใช่ไฟล์ระบบ ห้ามแทนไฟล์บัญชีด้วยรายงานส่งออก",
+  ],
+];
+const GUIDE = [
+  LEGACY_GUIDE[0],
+  [
+    "การใช้งานร่วมกัน",
+    "ให้แก้ไขครั้งละคน ปิด Excel ก่อนบันทึกผ่านแอป และรอให้ OneDrive ซิงก์เสร็จก่อนส่งต่องาน แอปตรวจการเปลี่ยนแปลงได้เฉพาะไฟล์ในเครื่อง",
+  ],
+  [
+    "ตารางที่แก้ไขได้",
+    "แก้ไขข้อมูลในชีตกองเงิน หมวด และรายการเท่านั้น กรุณาคงชื่อชีตและหัวตารางเดิม และอย่าเพิ่มชีตในสมุดบัญชีนี้",
+  ],
+  [
+    "วันที่",
+    "ใส่วันเดือนปี ค.ศ. ในรูปแบบ YYYY-MM-DD เช่น 2026-12-09 โดยไม่ต้องระบุเวลา",
+  ],
+  [
+    "จำนวนเงิน",
+    "ใส่จำนวนเงินเป็นบาท ทศนิยมไม่เกินสองตำแหน่ง ในชีตรายการให้ใส่จำนวนบวกแล้วเลือก รับ จ่าย หรือ โอน ไม่ใช้สูตรคำนวณในช่องข้อมูล",
+  ],
+  [
+    "รหัส",
+    "แต่ละแถวต้องมีรหัสเฉพาะ เช่น W-001, C-001 หรือ T-001 อย่าแก้ไขรหัสที่มีรายการอื่นอ้างอิงอยู่",
+  ],
+  [
+    "การเพิ่มแถว",
+    "เพิ่มแถวในตาราง Excel และกรอกข้อมูลให้ครบ เมื่อแก้ไขใน Excel ผู้แก้ไขต้องกำหนดรหัสเอง การแก้ไขนี้จะไม่ปรากฏในประวัติของแอป",
+  ],
+  [
+    "ข้อมูลที่ต้องระบุ",
+    "กรอกรหัส วันที่ ประเภท บัญชี จำนวนเงิน รายละเอียด รุ่นรายการ (เริ่มที่ 1) ชื่อผู้สร้างและผู้แก้ไข พร้อมเวลา UTC เช่น 2026-12-09T08:00:00.000Z",
+  ],
+  [
+    "รายรับและรายจ่าย",
+    "ใส่รหัสหมวดย่อยที่ตรงกับประเภทรายการ เว้นช่องรหัสกองปลายทางไว้",
+  ],
+  [
+    "การโอน",
+    "ใช้หนึ่งแถวต่อการโอน ระบุบัญชีต้นทางและปลายทางที่ต่างกัน เว้นช่องรหัสหมวดไว้ ไม่ต้องเพิ่มรายการรับซ้ำ",
+  ],
+  [
+    "การกลับรายการ",
+    "ควรทำผ่านแอปเพื่ออ้างอิงรายการเดิมและหักยอดในวันที่ยกเลิก อย่าแก้ไขรายการเดิมหรือกลับรายการซ้ำ",
+  ],
+  [
+    "ยอดยกมา",
+    "ใช้ยอดก่อนบันทึกรายการแรกของวันเริ่มต้น หากต้องเพิ่มประวัติก่อนวันนั้น ให้ตรวจสอบยอดยกมาและวันเริ่มต้นก่อน",
+  ],
+  [
+    "ประวัติ",
+    "ชีตประวัติเก็บการเปลี่ยนแปลงผ่านแอป ตรวจสอบการแก้ไขไฟล์เพิ่มเติมจากประวัติเวอร์ชันใน OneDrive",
+  ],
+  [
+    "รูปแบบไฟล์",
+    "อย่าแก้ไขชีตระบบและคำแนะนำ หรือแทรกบันทึกย่อและวัตถุลงในไฟล์ แอปจะจัดรูปแบบตารางใหม่เมื่อบันทึก",
+  ],
+  [
+    "รายงาน",
+    "เก็บไฟล์รายงานและข้อมูลต้นฉบับแยกจากสมุดบัญชี อย่านำรายงานที่ส่งออกมาใช้แทนไฟล์นี้",
+  ],
+  [
+    "หมวดหลักและหมวดย่อย",
+    "ในชีตหมวด ใส่ชื่อหมวดย่อยในช่องชื่อหมวด ใส่ชื่อหมวดหลักและเลือกไอคอนจากรายการ หากเว้นสองช่องหลังไว้ แอปจะแนะนำให้ตามชื่อหมวดย่อย",
   ],
 ];
 
@@ -240,6 +313,11 @@ function decode(sheet, cell, kind) {
     if (!found) fail(`${where}: ประเภทต้องเป็น รับ จ่าย หรือ โอน`);
     return found[0];
   }
+  if (kind === "icon") {
+    if (value === "") return "";
+    if (!ICON_KEYS.has(value)) fail(`${where} กรุณาเลือกไอคอนจากรายการ`);
+    return ICON_KEYS.get(value);
+  }
   if (kind === "json") {
     if (value === "") return null;
     let parsed;
@@ -254,6 +332,7 @@ function decode(sheet, cell, kind) {
   return textCell(value, where);
 }
 function encode(value, kind) {
+  if (kind === "icon") return ICON_LABELS[value] ?? "";
   if (kind === "money") return moneyToBaht(value);
   if (kind === "archived") return value ? "เก็บ" : "ใช้งาน";
   if (kind === "type") return TYPES[value];
@@ -292,10 +371,10 @@ function decorate(sheet, widths = []) {
   sheet.properties.defaultRowHeight = 23;
   sheet.columns.forEach((column, i) => {
     column.width = widths[i] || 23;
-    column.font = { name: "Tahoma", size: 11 };
+    column.font = { name: "Prompt", size: 11 };
   });
   sheet.getRow(1).font = {
-    name: "Tahoma",
+    name: "Prompt",
     bold: true,
     color: { argb: "FFFFFFFF" },
     size: 11,
@@ -303,7 +382,7 @@ function decorate(sheet, widths = []) {
   sheet.getRow(1).fill = {
     type: "pattern",
     pattern: "solid",
-    fgColor: { argb: "FF183E40" },
+    fgColor: { argb: "FF102E59" },
   };
   sheet.getRow(1).height = 30;
   sheet.pageSetup = {
@@ -332,7 +411,7 @@ function addDataSheet(workbook, schema, records) {
     ),
   });
   decorate(sheet);
-  schema.columns.forEach(([, , kind], i) => {
+  schema.columns.forEach(([key, , kind], i) => {
     const column = sheet.getColumn(i + 1);
     if (kind === "money") {
       column.numFmt = "#,##0.00;[Red]-#,##0.00";
@@ -362,6 +441,15 @@ function addDataSheet(workbook, schema, records) {
         formulae: ['"ใช้งาน,เก็บ"'],
         error: "เลือก ใช้งาน หรือ เก็บ",
       });
+    if (kind === "icon")
+      sheet.dataValidations.add(range, {
+        ...validation,
+        type: "list",
+        allowBlank: true,
+        formulae: ['"' + [...ICON_KEYS.keys()].join(",") + '"'],
+        error: "กรุณาเลือกไอคอนจากรายการ",
+      });
+    if (key === "name" || key === "group") column.width = 36;
     if (kind === "money")
       sheet.dataValidations.add(range, {
         ...validation,
@@ -427,12 +515,14 @@ export async function readWorkbook(input) {
   if (workbook.model.media?.length)
     fail("ไฟล์มีรูปภาพหรือวัตถุสื่อที่ระบบไม่รักษา จึงไม่เปิดเพื่อบันทึกทับ");
   const guide = workbook.getWorksheet("คำแนะนำ");
-  checkShape(guide, GUIDE[0]);
-  if (guide.rowCount !== GUIDE.length)
+  const guideRows =
+    guide.rowCount === LEGACY_GUIDE.length ? LEGACY_GUIDE : GUIDE;
+  checkShape(guide, guideRows[0]);
+  if (guide.rowCount !== guideRows.length)
     fail(
       "ชีตคำแนะนำถูกแก้ไขหรือมีข้อมูลเพิ่มเติม กรุณาเก็บหมายเหตุไว้นอกไฟล์ระบบ",
     );
-  GUIDE.forEach((row, i) =>
+  guideRows.forEach((row, i) =>
     row.forEach((value, j) => {
       if (scalar(guide, guide.getCell(i + 1, j + 1)) !== value)
         fail("ชีตคำแนะนำถูกแก้ไข ระบบไม่บันทึกทับข้อมูลนั้น");
@@ -455,23 +545,32 @@ export async function readWorkbook(input) {
   ledger.revision = decode(control, control.getCell("B4"), "integer");
   for (const schema of SCHEMAS) {
     const sheet = workbook.getWorksheet(schema.sheet);
+    // Accept either complete header set. Unexpected cells in an old-format
+    // sheet are still caught by checkShape, including data below empty headers.
+    const columns =
+      schema.key === "categories" && scalar(sheet, sheet.getCell("E1")) === ""
+        ? FLAT_CATEGORY_COLUMNS
+        : schema.columns;
     checkShape(
       sheet,
-      schema.columns.map(([, header]) => header),
+      columns.map(([, header]) => header),
     );
     ledger[schema.key] = [];
     sheet.eachRow((row, number) => {
       if (
         number === 1 ||
-        schema.columns.every(
+        columns.every(
           (_, i) =>
             row.getCell(i + 1).value == null || row.getCell(i + 1).value === "",
         )
       )
         return;
       const record = {};
-      for (const [i, [key, , kind]] of schema.columns.entries())
-        record[key] = decode(sheet, row.getCell(i + 1), kind);
+      for (const [i, [key, , kind]] of columns.entries()) {
+        const value = decode(sheet, row.getCell(i + 1), kind);
+        if ((key === "group" || key === "icon") && value === "") continue;
+        record[key] = value;
+      }
       ledger[schema.key].push(record);
     });
   }
@@ -577,16 +676,18 @@ export async function exportReport(
   for (let col = 3; col <= 8; col++)
     wallets.getColumn(col).numFmt = "#,##0.00;[Red]-#,##0.00";
   const categories = workbook.addWorksheet("รายหมวด");
+  const groups = new Map(ledger.categories.map((c) => [c.id, groupOf(c)]));
   categories.addRows([
-    ["รหัสหมวด", "ชื่อหมวด", "ประเภท", "จำนวนสุทธิ (บาท)"],
+    ["รหัสหมวด", "หมวดย่อย", "ประเภท", "จำนวนสุทธิ (บาท)", "หมวดหลัก"],
     ...summary.categories.map((c) => [
       c.id,
       c.name,
       TYPES[c.type],
       moneyToBaht(c.amount),
+      groups.get(c.id),
     ]),
   ]);
-  decorate(categories);
+  decorate(categories, [25, 36, 15, 24, 36]);
   categories.getColumn(4).numFmt = "#,##0.00;[Red]-#,##0.00";
   const details = workbook.addWorksheet("รายละเอียด");
   const names = new Map(ledger.wallets.map((w) => [w.id, w.name]));
@@ -599,10 +700,11 @@ export async function exportReport(
       "กองต้นทาง",
       "กองปลายทาง",
       "จำนวนมีผล (บาท)",
-      "หมวด",
+      "หมวดย่อย",
       "รายละเอียด",
       "อ้างอิง",
       "กลับรายการของ",
+      "หมวดหลัก",
     ],
     ...summary.transactions.map((t) => [
       t.id,
@@ -615,9 +717,10 @@ export async function exportReport(
       t.description,
       t.reference,
       t.reversalOf,
+      groups.get(t.categoryId) || "",
     ]),
   ]);
-  decorate(details, [27, 18, 12, 25, 25, 25, 26, 48, 28, 27]);
+  decorate(details, [27, 18, 12, 30, 30, 25, 36, 48, 28, 27, 36]);
   details.getColumn(6).numFmt = "#,##0.00;[Red]-#,##0.00";
   details.getColumn(8).alignment = { wrapText: true, vertical: "top" };
   return new Uint8Array(await workbook.xlsx.writeBuffer());

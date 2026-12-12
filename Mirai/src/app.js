@@ -1,3 +1,6 @@
+import { buildBriefing } from "./briefing.js";
+import { packBriefing } from "./pack-briefing.js";
+import { groupOf, iconOf } from "./category-groups.js";
 import {
   emptyLedger,
   parseMoney,
@@ -7,6 +10,7 @@ import {
   reverseTransaction,
   saveWallet,
   saveCategory,
+  renameGroup,
   summarize,
 } from "./domain.js";
 import { showcaseLedger } from "./showcase.js";
@@ -45,6 +49,98 @@ let session = null;
 let lastFocus = null;
 const app = document.getElementById("app");
 const editor = document.getElementById("editor");
+const brief = document.getElementById("brief");
+let previewPages = [],
+  previewURLs = [];
+function releaseBriefing() {
+  previewURLs.forEach((url) => URL.revokeObjectURL(url));
+  previewURLs = [];
+  previewPages = [];
+  brief.replaceChildren();
+}
+brief.addEventListener("close", releaseBriefing);
+async function showBriefing() {
+  if (state.summaryError) throw new Error(state.summaryError);
+  if (!state.summary.wallets.length)
+    throw new Error("กรุณาเลือกบัญชีที่มีข้อมูล");
+  if (state.busy) return;
+  closePopups();
+  releaseBriefing();
+  state.busy = true;
+  render();
+  try {
+    previewPages = await buildBriefing(state);
+    if (!previewPages.length)
+      throw new Error("สร้างสรุปไม่สำเร็จ กรุณาลองอีกครั้ง");
+    previewURLs = previewPages.map((page) => URL.createObjectURL(page));
+    brief.innerHTML = `<div class="brief-bar">
+      <div><h2 id="brief-title">สรุปสำหรับผู้บริหาร</h2><p>${state.mode === "demo" ? "ข้อมูลตัวอย่าง · " : ""}${state.dirty ? "ฉบับร่าง · " : ""}${previewPages.length} หน้า · เฉพาะยอดรวมและกราฟ</p></div>
+      <div class="brief-buttons">
+        <button type="button" class="button" data-action="brief-save" data-id="png">${previewPages.length === 1 ? "บันทึกภาพ PNG" : "ภาพ PNG ทุกหน้า (ZIP)"}</button>
+        <button type="button" class="button primary" data-action="brief-save" data-id="pdf">ดาวน์โหลด PDF</button>
+        <button type="button" class="icon-button" data-action="brief-close" aria-label="ปิดตัวอย่าง">×</button>
+      </div></div><p class="brief-alert" role="status"></p><div class="preview-pages"></div>`;
+    const pages = brief.querySelector(".preview-pages");
+    for (const [i, url] of previewURLs.entries()) {
+      const img = document.createElement("img");
+      img.alt = "สรุปยอดเงินพร้อมกราฟ หน้า " + (i + 1);
+      img.src = url;
+      pages.append(img);
+    }
+    brief.showModal();
+    pages.scrollTop = 0;
+  } catch (error) {
+    releaseBriefing();
+    throw error;
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
+async function saveBriefing(format) {
+  if (!brief.open || !previewPages.length) return;
+  const alert = brief.querySelector(".brief-alert");
+  const controls = brief.querySelectorAll("button");
+  controls.forEach((b) => (b.disabled = true));
+  alert.textContent = "กำลังเตรียมไฟล์…";
+  const pages = previewPages;
+  try {
+    const { bytes, extension, type } = await packBriefing(pages, format);
+    if (brief.open && pages === previewPages) {
+      const label =
+        (state.mode === "demo" ? "ตัวอย่าง-" : "") +
+        (state.dirty ? "ร่าง-" : "");
+      download(
+        bytes,
+        `${label}สรุปผู้บริหาร-${state.filter.start}-${state.filter.end}.${extension}`,
+        type,
+      );
+      alert.textContent = "เริ่มดาวน์โหลดแล้ว";
+    }
+  } catch (error) {
+    alert.textContent = error.message || "ดาวน์โหลดไม่สำเร็จ กรุณาลองอีกครั้ง";
+  } finally {
+    controls.forEach((b) => (b.disabled = false));
+  }
+}
+
+function changeTheme(theme) {
+  state.theme = theme;
+  document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem("mirai-color-theme", theme);
+  } catch {}
+}
+function themeOnOpen() {
+  try {
+    const value = localStorage.getItem("mirai-color-theme");
+    if (value === "light" || value === "dark") return value;
+  } catch {}
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
+
 function render() {
   document.getElementById("print-report").replaceChildren();
   try {
@@ -80,12 +176,12 @@ function message(text) {
 }
 function requireActor() {
   if (!state.actor.trim())
-    throw new Error("กรุณาระบุชื่อผู้บันทึกด้านบนก่อนทำรายการ");
+    throw new Error("กรุณากรอกชื่อผู้บันทึกด้านบนก่อนทำรายการ");
 }
 function confirmDiscard() {
   return (
     !state.dirty ||
-    window.confirm("มีร่างที่ยังไม่ได้บันทึก ต้องการทิ้งร่างนี้หรือไม่?")
+    window.confirm("ยังไม่ได้บันทึกลงไฟล์ ต้องการทิ้งการแก้ไขหรือไม่?")
   );
 }
 function fileSupport() {
@@ -145,6 +241,8 @@ function updateTypeFields() {
   }
   const category = editor.querySelector("[name=categoryId]");
   if (category) {
+    for (const group of category.querySelectorAll("optgroup"))
+      group.hidden = group.dataset.kind !== type;
     for (const option of category.options) {
       const c = state.ledger.categories.find((x) => x.id === option.value);
       option.hidden = !!c && c.type !== type;
@@ -206,9 +304,19 @@ async function openFile() {
 function clearDrill(restore = false) {
   if (restore && state.returnFilter) state.filter = state.returnFilter;
   state.returnFilter = null;
-  state.search = state.drillType = state.drillCategory = "";
+  resetList();
 }
-function adjustPeriod(months = 0, wallets = []) {
+function resetList() {
+  state.search =
+    state.drillType =
+    state.drillGroup =
+    state.drillCategory =
+    state.entryStatus =
+    state.sortOrder =
+      "";
+  state.amountMin = state.amountMax = null;
+}
+function adjustPeriod(months = 0, wallets = [], keepList = false) {
   const selected = (id) => !wallets.length || wallets.includes(id);
   const starts = state.ledger.wallets
     .filter((w) => selected(w.id))
@@ -231,7 +339,7 @@ function adjustPeriod(months = 0, wallets = []) {
       ? first.toISOString().slice(0, 10)
       : coverage;
   state.filter = { start, end, walletIds: wallets };
-  clearDrill();
+  if (!keepList) clearDrill();
 }
 function goTo(view) {
   state.view = view;
@@ -246,7 +354,7 @@ function closePopups(except = null) {
   });
 }
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || editor.open) return;
+  if (event.key !== "Escape" || editor.open || brief.open) return;
   const open = document.querySelector("details.popup[open]");
   if (open) {
     closePopups();
@@ -279,7 +387,7 @@ async function save() {
     await session.save(state.ledger);
     state.dirty = false;
     state.message =
-      "บันทึกและตรวจอ่านกลับในเครื่องแล้ว • รอ OneDrive แสดงว่าซิงก์เสร็จก่อนส่งต่องาน";
+      "บันทึกและตรวจสอบไฟล์แล้ว กรุณารอให้ OneDrive ซิงก์เสร็จก่อนส่งต่อ";
   });
 }
 function printReport() {
@@ -290,6 +398,16 @@ function printReport() {
 window.addEventListener("beforeprint", () => {
   const report = document.getElementById("print-report");
   report.replaceChildren();
+  if (brief.open && previewURLs.length) {
+    report.classList.add("printed-brief");
+    for (const url of previewURLs) {
+      const img = document.createElement("img");
+      img.src = url;
+      report.append(img);
+    }
+    return;
+  }
+  report.classList.remove("printed-brief");
   if (state.summaryError || state.busy) {
     report.textContent =
       state.summaryError || "กรุณารอให้ดำเนินการเสร็จก่อนพิมพ์";
@@ -317,8 +435,32 @@ document.addEventListener("click", async (event) => {
   const action = button.dataset.action,
     id = button.dataset.id;
   try {
-    if (action === "chart-mode" || action === "category-mode") {
-      state[action === "chart-mode" ? "chartMode" : "categoryMode"] = id;
+    if (action === "briefing") return await showBriefing();
+    if (action === "brief-save") return await saveBriefing(id);
+    if (action === "brief-close") {
+      brief.close();
+      return;
+    }
+    if (action === "theme") {
+      changeTheme(state.theme === "dark" ? "light" : "dark");
+      render();
+      document.querySelector(".theme-button")?.focus({ preventScroll: true });
+      return;
+    }
+    const modes = {
+      "chart-mode": "chartMode",
+      "category-mode": "categoryMode",
+      "pie-level": "pieLevel",
+      "stack-level": "stackLevel",
+      "stack-mode": "stackMode",
+      "manage-mode": "manageType",
+      "list-mode": "drillType",
+    };
+    if (Object.hasOwn(modes, action)) {
+      if (action === "list-mode") {
+        state.drillGroup = state.drillCategory = "";
+      }
+      state[modes[action]] = id === "all" ? "" : id;
       render();
       document
         .querySelector(`[data-action="${action}"][aria-pressed="true"]`)
@@ -326,13 +468,22 @@ document.addEventListener("click", async (event) => {
       return;
     }
     if (action === "period") {
-      adjustPeriod(id === "all" ? 0 : Number(id), state.filter.walletIds);
+      adjustPeriod(
+        id === "all" ? 0 : Number(id),
+        state.filter.walletIds,
+        state.view === "transactions",
+      );
       goTo(state.view);
       return;
     }
-    if (action === "back-dashboard" || action === "clear-drill") {
-      clearDrill(action === "back-dashboard");
-      goTo(action === "back-dashboard" ? "dashboard" : "transactions");
+    if (action === "back-dashboard") {
+      clearDrill(true);
+      goTo("dashboard");
+      return;
+    }
+    if (action === "clear-drill") {
+      resetList();
+      goTo("transactions");
       return;
     }
     if (action.startsWith("drill-")) {
@@ -341,13 +492,22 @@ document.addEventListener("click", async (event) => {
       if (action === "drill-type") state.drillType = id || "";
       if (action === "drill-wallet")
         state.filter = { ...state.filter, walletIds: [id] };
-      if (action === "drill-category") state.drillCategory = id;
-      if (action === "drill-period") {
+      if (action === "drill-group" || action === "drill-category") {
+        const c =
+          action === "drill-category"
+            ? state.ledger.categories.find((c) => c.id === id)
+            : null;
+        state.drillType = button.dataset.type || c?.type || "";
+        state.drillCategory = c?.id || "";
+        state.drillGroup = c ? groupOf(c) : id;
+      }
+      if (action === "drill-period" || button.dataset.period != null) {
+        const index = Number(button.dataset.period ?? id);
         const { start, end } = analyze(
           state.ledger,
           state.filter,
           state.summary,
-        ).series[Number(id)];
+        ).series[index];
         state.filter = { ...state.filter, start, end };
       }
       goTo("transactions");
@@ -385,7 +545,7 @@ document.addEventListener("click", async (event) => {
         state.ledger = await session.load();
         adjustPeriod();
         state.dirty = false;
-        state.message = "โหลดไฟล์ในเครื่องล่าสุดแล้ว";
+        state.message = "เปิดไฟล์ล่าสุดในเครื่องแล้ว";
       });
     } else if (action === "close-file") {
       if (!confirmDiscard()) return;
@@ -421,12 +581,30 @@ document.addEventListener("click", async (event) => {
         "wallet",
         state.ledger.wallets.find((w) => w.id === id),
       );
-    } else if (action === "add-category" || action === "edit-category") {
+    } else if (
+      ["new-group", "rename-group", "add-category", "edit-category"].includes(
+        action,
+      )
+    ) {
       requireActor();
-      openDialog(
-        "category",
-        state.ledger.categories.find((c) => c.id === id),
-      );
+      const type = state.manageType || "expense";
+      if (action === "rename-group") openDialog("group", { type, group: id });
+      else if (action === "edit-category")
+        openDialog(
+          "category",
+          state.ledger.categories.find((c) => c.id === id),
+        );
+      else {
+        const sibling = state.ledger.categories.find(
+          (c) => c.type === type && groupOf(c) === id,
+        );
+        openDialog("category", {
+          type,
+          group: id || "",
+          icon: sibling ? iconOf(sibling) : "other",
+          createGroup: action === "new-group",
+        });
+      }
     } else if (action === "export-excel") {
       if (state.summaryError) throw new Error(state.summaryError);
       await busy(async () =>
@@ -462,22 +640,49 @@ document.addEventListener("input", (event) => {
   if (event.target.id === "actor") {
     state.actor = event.target.value;
   }
-  if (event.target.id === "transaction-search") {
+  if (event.target.id === "transaction-search" && !event.isComposing) {
     state.search = event.target.value;
     const selection = event.target.selectionStart;
     render();
     const input = document.getElementById("transaction-search");
-    input?.focus();
+    input?.focus({ preventScroll: true });
     input?.setSelectionRange(selection, selection);
   }
 });
 document.addEventListener("change", (event) => {
+  const input = event.target;
+  if (["entry-group", "entry-category", "entry-sort"].includes(input.id)) {
+    if (input.id === "entry-group") {
+      state.drillGroup = input.value;
+      state.drillCategory = "";
+    }
+    if (input.id === "entry-category") {
+      state.drillCategory = input.value;
+      const cat = state.ledger.categories.find((c) => c.id === input.value);
+      if (cat) state.drillGroup = groupOf(cat);
+    }
+    if (input.id === "entry-sort") state.sortOrder = input.value;
+    render();
+    document.getElementById(input.id)?.focus({ preventScroll: true });
+    return;
+  }
+  if (input.id === "category-type") {
+    editor.querySelector('[name="group"]').value = "";
+    const list = editor.querySelector("#main-groups");
+    list.replaceChildren();
+    for (const group of new Set(
+      state.ledger.categories
+        .filter((c) => c.type === input.value)
+        .map(groupOf),
+    )) {
+      list.append(new Option(group, group));
+    }
+  }
   if (event.target.id === "wallet-filter") {
     state.filter = {
       ...state.filter,
       walletIds: event.target.value ? [event.target.value] : [],
     };
-    clearDrill();
     state.message = "";
     render();
     document.getElementById("wallet-filter")?.focus({ preventScroll: true });
@@ -491,7 +696,23 @@ document.addEventListener("submit", (event) => {
   const form = event.target;
   const formId = form.getAttribute("id");
   const fields = Object.fromEntries(new FormData(form));
-  if (formId === "filter-form" || formId === "month-form") clearDrill();
+  if (formId === "limits") {
+    try {
+      const min = fields.min.trim() ? parseMoney(fields.min) : null;
+      const max = fields.max.trim() ? parseMoney(fields.max) : null;
+      if (min < 0 || max < 0)
+        throw new Error("กรุณาระบุยอดเป็นศูนย์หรือจำนวนบวก");
+      if (min != null && max != null && min > max)
+        throw new Error("ยอดต่ำสุดต้องไม่เกินยอดสูงสุด");
+      state.amountMin = min;
+      state.amountMax = max;
+      state.entryStatus = form.querySelector("#entry-status").value;
+      render();
+    } catch (error) {
+      form.querySelector(".form-error").textContent = error.message;
+    }
+    return;
+  }
   if (formId === "filter-form") {
     state.filter = {
       start: fields.start,
@@ -503,6 +724,8 @@ document.addEventListener("submit", (event) => {
     return;
   }
   if (formId === "month-form") {
+    fields.month =
+      String(Number(fields.buddhistYear) - 543) + "-" + fields.monthNo;
     if (!/^\d{4}-\d{2}$/.test(fields.month || "")) {
       message("กรุณาเลือกเดือนสำหรับรายงาน");
       return;
@@ -556,6 +779,14 @@ document.addEventListener("submit", (event) => {
         },
         state.actor,
       );
+    else if (formId === "group-form")
+      next = renameGroup(
+        state.ledger,
+        fields.type,
+        fields.old,
+        fields.group,
+        state.actor,
+      );
     else if (formId === "category-form")
       next = saveCategory(
         state.ledger,
@@ -563,6 +794,8 @@ document.addEventListener("submit", (event) => {
           id: fields.id || undefined,
           name: fields.name,
           type: fields.type,
+          group: fields.group,
+          icon: fields.icon,
           archived:
             state.ledger.categories.find((c) => c.id === fields.id)?.archived ??
             false,
@@ -585,6 +818,7 @@ document.addEventListener("submit", (event) => {
           walletIds: [],
         };
       }
+      if (formId === "category-form") state.manageType = fields.type;
       state.ledger = next;
       state.dirty = true;
       closeDialog();
@@ -595,7 +829,7 @@ document.addEventListener("submit", (event) => {
       const notice =
         state.mode === "demo"
           ? "แก้ไขข้อมูลตัวอย่างแล้ว การเปลี่ยนแปลงนี้อยู่ในหน้าทดลองเท่านั้น"
-          : "เพิ่มลงร่างแล้ว กดบันทึกลง Excel เพื่อเก็บลงไฟล์";
+          : "บันทึกร่างแล้ว กด “บันทึกลง Excel” เพื่ออัปเดตไฟล์";
       message(notice + (outside ? " · ปรับช่วงเวลาให้ครอบคลุมรายการแล้ว" : ""));
     }
   } catch (error) {
@@ -621,5 +855,6 @@ window.addEventListener("beforeunload", (event) => {
     event.returnValue = "";
   }
 });
+changeTheme(themeOnOpen());
 adjustPeriod();
 render();

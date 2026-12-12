@@ -10,9 +10,11 @@
   },
   "dependencies": {
     "exceljs": "4.4.0",
-    "jszip": "3.10.1"
+    "jszip": "3.10.1",
+    "pdf-lib": "1.17.1"
   },
   "devDependencies": {
+    "@fontsource/prompt": "5.3.1",
     "esbuild": "0.25.12"
   },
   "engines": {
